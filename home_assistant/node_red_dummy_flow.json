@@ -1,0 +1,85 @@
+[
+  {
+    "id": "homey_mqttpower_tab",
+    "type": "tab",
+    "label": "Homey MQTT Power Dummy Device",
+    "disabled": false,
+    "info": "Example Node-RED flow that publishes a virtual/dummy energy & power sensor to MQTT so Homey MQTT Power & Energy discovers it automatically."
+  },
+  {
+    "id": "inject_dummy_tick",
+    "type": "inject",
+    "z": "homey_mqttpower_tab",
+    "name": "Every 1 min (calculate + publish)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "60",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "5",
+    "topic": "",
+    "payload": "true",
+    "payloadType": "bool",
+    "x": 200,
+    "y": 140,
+    "wires": [
+      [
+        "fn_build_dummy_payload"
+      ]
+    ]
+  },
+  {
+    "id": "fn_build_dummy_payload",
+    "type": "function",
+    "z": "homey_mqttpower_tab",
+    "name": "Build Homey MQTT Energy JSON",
+    "func": "// Example: a virtual/dummy device with fixed wattage when active.\n// Replace `isOn` / `watts` with your own Node-RED input (e.g. Home Assistant state, ping, HTTP API).\nconst slug = 'nodered_soundbar_dummy';\nconst isOn = Boolean(msg.payload);\nconst watts = isOn ? 24.5 : 1.2;\n\n// Accumulate kWh in flow context based on elapsed time since last tick\nconst now = Date.now();\nconst lastTs = flow.get(`${slug}_last_ts`) || now;\nconst prevKwh = Number(flow.get(`${slug}_kwh`) || 0);\nconst elapsedHours = Math.max(0, (now - lastTs) / 3600000);\nconst nextKwh = Math.round((prevKwh + (watts * elapsedHours) / 1000) * 10000) / 10000;\n\nflow.set(`${slug}_last_ts`, now);\nflow.set(`${slug}_kwh`, nextKwh);\n\nmsg.topic = `homey_ha_energy/${slug}/state`;\nmsg.retain = true;\nmsg.qos = 0;\nmsg.payload = {\n  id: `nodered.${slug}`,\n  name: 'Soundbar (Node-RED)',\n  area: 'Living Room',\n  kwh: nextKwh,\n  watts: watts,\n  unit: 'kWh',\n  updated_at: new Date(now).toISOString()\n};\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": "",
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 140,
+    "wires": [
+      [
+        "mqtt_out_homey_energy"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_homey_energy",
+    "type": "mqtt out",
+    "z": "homey_mqttpower_tab",
+    "name": "Publish to Homey MQTT (retain)",
+    "topic": "",
+    "qos": "0",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mqtt_broker_placeholder",
+    "x": 800,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "mqtt_broker_placeholder",
+    "type": "mqtt-broker",
+    "name": "Local MQTT Broker",
+    "broker": "localhost",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true
+  }
+]

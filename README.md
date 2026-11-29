@@ -15,8 +15,9 @@ The Homey app is fully localized in **English** and **Dutch** (including Homey A
 3. [Step-by-Step Installation](#3-step-by-step-installation)
 4. [Parent / Child Energy Deduction (Power Strips)](#4-parent--child-energy-deduction-power-strips)
 5. [Dummy Child Devices via Homey Flows](#5-dummy-child-devices-via-homey-flows)
-6. [Testing & Validation](#6-testing--validation)
-7. [Troubleshooting](#7-troubleshooting)
+6. [Creating Virtual / Dummy Devices with Node-RED](#6-creating-virtual--dummy-devices-with-node-red)
+7. [Testing & Validation](#7-testing--validation)
+8. [Troubleshooting](#8-troubleshooting)
 
 ---
 
@@ -96,18 +97,32 @@ Topic: `homey_ha_energy/fridge_kwh/state`
 ### Step A — Configure Home Assistant
 
 1. Ensure the official **MQTT** integration is active in Home Assistant and connected to the same MQTT broker as Homey.
-2. Enable Home Assistant Packages in `configuration.yaml` (if not already enabled):
+2. Choose **either** installation method below:
+
+#### Option 1 — Using a `packages` folder (recommended)
+> **Note:** Home Assistant does **not** create `/config/packages` by default — simply create the `packages` folder yourself inside `/config` (next to `configuration.yaml`) via File Editor, Studio Code Server, Samba, or SSH.
+
+1. Enable Packages in `/config/configuration.yaml`:
    ```yaml
    homeassistant:
      packages: !include_dir_named packages
    ```
-3. Copy [`home_assistant/ha_energy_to_mqtt.yaml`](home_assistant/ha_energy_to_mqtt.yaml) to `/config/packages/ha_energy_to_mqtt.yaml`.
-4. Choose your filtering mode at the top of `script.publish_all_homey_energy_sensors`:
-   - **Label filter (opt-in, recommended for large setups)**: Set `use_label_filter: true`, create a `homey_energy` label in Home Assistant (*Settings -> Labels*), and assign it to the energy sensors you want to export.
-   - **All kWh sensors + exclusion list**: Keep `use_label_filter: false` and list any sensors to ignore under `exclude_entities`.
-   - The script automatically looks up a matching power (`W`) sensor on the same Home Assistant device (`device_class: power` / `W`) and includes it as `watts`.
-5. Validate your YAML in Home Assistant (**Developer Tools -> YAML -> Check Configuration**) and reload Scripts & Automations (or restart Home Assistant).
-6. Optionally run `script.publish_all_homey_energy_sensors` once manually to immediately publish retained states to the broker.
+   *(If you already have a `homeassistant:` block in `configuration.yaml`, just add `packages: !include_dir_named packages` underneath it.)*
+2. Copy [`home_assistant/ha_energy_to_mqtt.yaml`](home_assistant/ha_energy_to_mqtt.yaml) to `/config/packages/ha_energy_to_mqtt.yaml`.
+3. Validate your YAML (**Developer Tools -> YAML -> Check Configuration**) and **restart Home Assistant** once.
+
+#### Option 2 — Without a `packages` folder (`scripts.yaml` + `automations.yaml`)
+If you prefer not to use Packages, use the pre-split files:
+
+1. Copy the contents of [`home_assistant/scripts.yaml`](home_assistant/scripts.yaml) into `/config/scripts.yaml`.
+2. Copy the contents of [`home_assistant/automations.yaml`](home_assistant/automations.yaml) into `/config/automations.yaml`.
+3. Go to **Developer Tools -> YAML** and click **Scripts** and **Automations** to reload them (no full restart required).
+
+#### Filtering options (both options)
+- **Label filter (opt-in, recommended for large setups)**: Set `use_label_filter: true` in `publish_all_homey_energy_sensors`, create a `homey_energy` label in Home Assistant (*Settings -> Labels*), and assign it to the energy sensors you want to export.
+- **All kWh sensors + exclusion list**: Keep `use_label_filter: false` and list any sensors to ignore under `exclude_entities`.
+- The script automatically looks up a matching power (`W`) sensor on the same Home Assistant device (`device_class: power` / `W`) and includes it as `watts`.
+- Optionally run `script.publish_all_homey_energy_sensors` once manually to immediately publish retained states to the broker.
 
 ### Step B — Configure Homey
 
@@ -174,7 +189,63 @@ Every Flow update persists the Dummy Child state across restarts and immediately
 
 ---
 
-## 6. Testing & Validation
+## 6. Creating Virtual / Dummy Devices with Node-RED
+
+Because this app automatically discovers any valid JSON payload published to `homey_ha_energy/<entity_slug>/state`, you can also create **virtual or dummy energy devices straight from Node-RED** — without needing Home Assistant YAML or Homey Flows!
+
+This is especially handy when you want to:
+- Estimate or integrate kWh for a fixed-wattage device (e.g., soundbar, NAS, lighting, or pond pump) based on on/off state.
+- Pull energy/power readings from any Node-RED source (REST API, Modbus, Shelly, Tasmota, Zigbee2MQTT, custom math) and expose them as a Homey Energy sensor.
+- Link that Node-RED virtual device as a **child** of a smart power strip in Homey so its consumption is automatically subtracted from the strip!
+
+### Ready-to-Import Node-RED Flow
+
+1. Open Node-RED -> **Menu (☰) -> Import**.
+2. Paste the contents of [`home_assistant/node_red_dummy_flow.json`](home_assistant/node_red_dummy_flow.json).
+3. Double-click the **MQTT out** node and select your MQTT broker (make sure **Retain** is set to `true`).
+4. Click **Deploy**.
+5. Open Homey -> **Devices -> + -> MQTT Power & Energy -> MQTT Energy Sensor** — your Node-RED virtual device appears automatically and can be linked to any parent sensor in Device Settings or App Settings!
+
+### Example Function Node (Node-RED)
+
+Connect any trigger (e.g. an **Inject** node every 60s or a state-change node) to a **Function** node, and wire its output to an **MQTT out** node (leave Topic empty on the MQTT node and set Retain to `true`):
+
+```javascript
+const slug = 'nodered_soundbar_dummy';
+const isOn = Boolean(msg.payload);
+const watts = isOn ? 24.5 : 1.2;
+
+// Integrate kWh over elapsed time (stored in Node-RED flow context)
+const now = Date.now();
+const lastTs = flow.get(`${slug}_last_ts`) || now;
+const prevKwh = Number(flow.get(`${slug}_kwh`) || 0);
+const elapsedHours = Math.max(0, (now - lastTs) / 3600000);
+const nextKwh = Math.round((prevKwh + (watts * elapsedHours) / 1000) * 10000) / 10000;
+
+flow.set(`${slug}_last_ts`, now);
+flow.set(`${slug}_kwh`, nextKwh);
+
+msg.topic = `homey_ha_energy/${slug}/state`;
+msg.retain = true;
+msg.qos = 0;
+msg.payload = {
+  id: `nodered.${slug}`,
+  name: 'Soundbar (Node-RED)',
+  area: 'Living Room',
+  kwh: nextKwh,
+  watts: watts,
+  unit: 'kWh',
+  updated_at: new Date(now).toISOString(),
+};
+
+return msg;
+```
+
+> **Tip:** To preserve `flow.get(...)` kWh counters across Node-RED restarts, enable persistent file context storage in Node-RED's `settings.js` (or feed an existing cumulative counter from Home Assistant / MQTT).
+
+---
+
+## 7. Testing & Validation
 
 The automated unit tests use the built-in Node.js test runner (`node --test`, Node 18+):
 
@@ -195,7 +266,7 @@ Test coverage includes:
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Issue | Cause | Solution |
 | --- | --- | --- |

@@ -1,0 +1,131 @@
+# =============================================================================
+# Home Assistant Scripts (without using a `packages` folder)
+# Copy-paste the contents below into your `/config/scripts.yaml` file.
+# Then reload Scripts under Developer Tools -> YAML -> Scripts.
+# =============================================================================
+
+publish_single_homey_energy_sensor:
+  alias: "Homey MQTT: Publish single energy sensor"
+  description: >-
+    Publishes the current kWh reading, matching power sensor (W, if available
+    on the same Home Assistant device), friendly name, and area as a retained
+    JSON message.
+  mode: parallel
+  max: 50
+  fields:
+    entity_id:
+      description: "The Home Assistant energy entity_id (e.g. sensor.powerstrip_kwh)"
+      example: "sensor.powerstrip_kwh"
+    topic_prefix:
+      description: "MQTT topic prefix (must match the Homey app setting)"
+      default: "homey_ha_energy/"
+  variables:
+    prefix: >-
+      {% set p = (topic_prefix | default('homey_ha_energy/')) | trim %}
+      {{ p if p.endswith('/') else p ~ '/' }}
+    raw_kwh: "{{ states(entity_id) }}"
+    kwh_valid: "{{ raw_kwh | is_number }}"
+    entity_slug: "{{ entity_id | slugify }}"
+    friendly_name: "{{ state_attr(entity_id, 'friendly_name') or entity_id }}"
+    area: "{{ area_name(entity_id) }}"
+    unit: "{{ state_attr(entity_id, 'unit_of_measurement') or 'kWh' }}"
+    updated_at: >-
+      {% set st = states[entity_id] %}
+      {{ st.last_updated.isoformat() if st is not none else now().isoformat() }}
+    power_entity: >-
+      {% set dev_id = device_id(entity_id) %}
+      {% if dev_id %}
+        {% set candidates = device_entities(dev_id)
+          | select('match', '^sensor\\.')
+          | list %}
+        {% set power_sensors = namespace(found=none) %}
+        {% for c in candidates %}
+          {% if power_sensors.found is none
+                and (state_attr(c, 'device_class') == 'power'
+                     or state_attr(c, 'unit_of_measurement') == 'W')
+                and states(c) | is_number %}
+            {% set power_sensors.found = c %}
+          {% endif %}
+        {% endfor %}
+        {{ power_sensors.found or '' }}
+      {% else %}
+        {{ '' }}
+      {% endif %}
+    watts_value: >-
+      {% if power_entity and states(power_entity) | is_number %}
+        {{ states(power_entity) | float | round(2) }}
+      {% else %}
+        {{ none }}
+      {% endif %}
+  sequence:
+    - condition: template
+      value_template: "{{ kwh_valid }}"
+    - action: mqtt.publish
+      data:
+        topic: "{{ prefix }}{{ entity_slug }}/state"
+        qos: 0
+        retain: true
+        payload: >-
+          {% set data = {
+            'id': entity_id,
+            'name': friendly_name,
+            'kwh': (raw_kwh | float | round(4)),
+            'unit': unit,
+            'updated_at': updated_at
+          } %}
+          {% if area %}
+            {% set data = dict(data, area=area) %}
+          {% endif %}
+          {% if watts_value is not none %}
+            {% set data = dict(data, watts=(watts_value | float | round(2))) %}
+          {% endif %}
+          {{ data | to_json }}
+
+publish_all_homey_energy_sensors:
+  alias: "Homey MQTT: Publish all selected energy sensors"
+  description: >-
+    Iterates over all selected kWh sensors and publishes them as retained
+    JSON payloads to the Homey MQTT topic.
+  mode: single
+  variables:
+    topic_prefix: "homey_ha_energy/"
+    # Set to `true` to publish only sensors with the `homey_energy` label,
+    # or `false` to publish all kWh sensors (minus `exclude_entities`).
+    use_label_filter: false
+    label_name: "homey_energy"
+    exclude_entities:
+      - sensor.example_ignore_me_kwh
+    target_entities: >-
+      {% set ns = namespace(items=[]) %}
+      {% if use_label_filter %}
+        {% set pool = label_entities(label_name) %}
+      {% else %}
+        {% set pool = states.sensor
+          | selectattr('attributes.unit_of_measurement', 'defined')
+          | selectattr('attributes.unit_of_measurement', 'in', ['kWh', 'kwh'])
+          | map(attribute='entity_id')
+          | list %}
+        {% set energy_class_pool = states.sensor
+          | selectattr('attributes.device_class', 'defined')
+          | selectattr('attributes.device_class', 'eq', 'energy')
+          | map(attribute='entity_id')
+          | list %}
+        {% set pool = (pool + energy_class_pool) | unique | list %}
+      {% endif %}
+      {% for e in pool %}
+        {% set uom = state_attr(e, 'unit_of_measurement') %}
+        {% if e not in exclude_entities
+              and states(e) | is_number
+              and (uom is none or (uom | lower) == 'kwh') %}
+          {% set ns.items = ns.items + [e] %}
+        {% endif %}
+      {% endfor %}
+      {{ ns.items }}
+  sequence:
+    - repeat:
+        for_each: "{{ target_entities }}"
+        sequence:
+          - action: script.publish_single_homey_energy_sensor
+            data:
+              entity_id: "{{ repeat.item }}"
+              topic_prefix: "{{ topic_prefix }}"

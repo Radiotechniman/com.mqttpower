@@ -3,15 +3,20 @@
 # File: config/packages/ha_energy_to_mqtt.yaml
 # =============================================================================
 #
-# INSTALLATION (recommended via Home Assistant Packages):
-# 1. Add the following under `homeassistant:` in `configuration.yaml`:
+# INSTALLATION (Option 1 — Home Assistant Packages):
+# 1. Create the `/config/packages` folder next to `configuration.yaml` if it
+#    does not exist yet (Home Assistant does not create it by default).
+# 2. Add the following under `homeassistant:` in `configuration.yaml`:
 #
 #    homeassistant:
 #      packages: !include_dir_named packages
 #
-# 2. Place this file at `/config/packages/ha_energy_to_mqtt.yaml`.
-# 3. Validate your configuration under Developer Tools -> YAML -> Check
-#    Configuration, then reload Scripts & Automations (or restart HA).
+# 3. Place this file at `/config/packages/ha_energy_to_mqtt.yaml`.
+# 4. Validate your configuration under Developer Tools -> YAML -> Check
+#    Configuration, then restart Home Assistant once.
+#
+# Prefer not to use a `packages` folder? Use the split files instead:
+# `home_assistant/scripts.yaml` and `home_assistant/automations.yaml`.
 #
 # REQUIREMENTS:
 # - The official Home Assistant MQTT integration is configured and connected

@@ -1,0 +1,40 @@
+# =============================================================================
+# Home Assistant Automation (without using a `packages` folder)
+# Copy-paste the entry below into your `/config/automations.yaml` file.
+# Then reload Automations under Developer Tools -> YAML -> Automations.
+# =============================================================================
+
+- id: homey_ha_energy_mqtt_periodic_sync
+  alias: "Homey MQTT: Sync energy sensors (startup + interval)"
+  description: >-
+    Publishes all selected energy and power sensors on Home Assistant startup
+    and periodically every 5 minutes (retain: true).
+  mode: single
+  triggers:
+    - trigger: homeassistant
+      event: start
+    - trigger: time_pattern
+      minutes: "/5"
+  actions:
+    - action: script.publish_all_homey_energy_sensors
+
+# -----------------------------------------------------------------------------
+# OPTIONAL: Immediate update on state change for specific key sensors
+# -----------------------------------------------------------------------------
+# - id: homey_ha_energy_mqtt_realtime_sync
+#   alias: "Homey MQTT: Realtime update selected energy sensors"
+#   mode: parallel
+#   max: 25
+#   triggers:
+#     - trigger: state
+#       entity_id:
+#         - sensor.powerstrip_livingroom_kwh
+#         - sensor.tv_plug_kwh
+#   conditions:
+#     - condition: template
+#       value_template: "{{ trigger.to_state is not none and trigger.to_state.state | is_number }}"
+#   actions:
+#     - action: script.publish_single_homey_energy_sensor
+#       data:
+#         entity_id: "{{ trigger.entity_id }}"
+#         topic_prefix: "homey_ha_energy/"
