@@ -6,20 +6,25 @@
   <title>MQTT Power &amp; Energy Settings</title>
   <script type="text/javascript" src="/homey.js" data-origin="settings"></script>
   <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       margin: 0;
-      padding: 14px;
+      padding: 12px;
       color: #0f172a;
       background: #f1f5f9;
       font-size: 14px;
+      overflow-x: hidden;
     }
     .card {
       background: #ffffff;
       border-radius: 12px;
-      padding: 16px;
-      margin-bottom: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      max-width: 100%;
     }
     h2 {
       margin: 0 0 12px 0;
@@ -83,18 +88,6 @@
     .btn-primary { background: #0e7490; color: #ffffff; }
     .btn-secondary { background: #e2e8f0; color: #1e293b; }
     .btn-danger { background: #fee2e2; color: #991b1b; padding: 4px 8px; font-size: 12px; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-    th, td {
-      text-align: left;
-      padding: 8px 6px;
-      border-bottom: 1px solid #e2e8f0;
-      vertical-align: middle;
-    }
-    th { color: #475569; font-weight: 600; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
     .muted { color: #64748b; font-size: 12px; }
     .log-list {
@@ -111,29 +104,106 @@
     .log-warn { color: #fde047; }
     .log-error { color: #fca5a5; }
     .empty { color: #64748b; font-style: italic; padding: 6px 0; }
-    .table-wrap { overflow-x: auto; }
+    .list-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .item-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      max-width: 100%;
+    }
+    .item-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .item-title-wrap {
+      min-width: 0;
+      flex: 1;
+    }
+    .item-title {
+      font-weight: 600;
+      font-size: 14px;
+      color: #0f172a;
+      overflow-wrap: anywhere;
+    }
+    .item-id {
+      overflow-wrap: anywhere;
+    }
+    .parent-field-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
     .parent-cell {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
+      width: 100%;
+      margin-bottom: 10px;
     }
     .parent-cell select {
-      flex: 1;
-      min-width: 140px;
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: 100%;
+      width: auto;
+      padding: 7px 8px;
+      font-size: 13px;
+    }
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .metric-box {
+      min-width: 0;
+    }
+    .metric-label {
+      font-size: 11px;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+    .metric-value {
+      font-size: 12px;
+      font-weight: 600;
+      color: #1e293b;
+      overflow-wrap: anywhere;
+    }
+    .entity-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 12px;
+      color: #334155;
     }
     .role-icons {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      min-width: 26px;
       flex-shrink: 0;
+    }
+    .role-icons:empty {
+      display: none;
     }
     .role-icon {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 26px;
-      height: 26px;
+      width: 28px;
+      height: 28px;
       border-radius: 7px;
       flex-shrink: 0;
     }
@@ -204,12 +274,12 @@
 
   <div class="card">
     <h2 id="hierarchySectionTitle">Parent / Child Energy Deduction</h2>
-    <div id="hierarchyContainer" class="table-wrap"></div>
+    <div id="hierarchyContainer"></div>
   </div>
 
   <div class="card">
     <h2 id="discoveredSectionTitle">Discovered Home Assistant Entities</h2>
-    <div id="discoveredContainer" class="table-wrap"></div>
+    <div id="discoveredContainer"></div>
   </div>
 
   <div class="card">
@@ -250,18 +320,6 @@
       let isEditingPrefix = false;
       topicPrefixInput.addEventListener('focus', () => { isEditingPrefix = true; });
       topicPrefixInput.addEventListener('blur', () => { isEditingPrefix = false; });
-
-      function createHeaderRow(labels) {
-        const thead = document.createElement('thead');
-        const tr = document.createElement('tr');
-        labels.forEach((label) => {
-          const th = document.createElement('th');
-          th.textContent = label;
-          tr.appendChild(th);
-        });
-        thead.appendChild(tr);
-        return thead;
-      }
 
       function renderStatus(status) {
         if (!status) return;
@@ -351,30 +409,45 @@
         legend.appendChild(childLegend);
         hierarchyContainer.appendChild(legend);
 
-        const table = document.createElement('table');
-        table.appendChild(createHeaderRow([
-          t('settings.colDevice', 'Device'),
-          t('settings.colParent', 'Parent'),
-          t('settings.colRaw', 'Raw'),
-          t('settings.colChildren', 'Children'),
-          t('settings.colEffective', 'Effective'),
-        ]));
+        const list = document.createElement('div');
+        list.className = 'list-stack';
 
-        const tbody = document.createElement('tbody');
         devices.forEach((dev) => {
-          const tr = document.createElement('tr');
+          const item = document.createElement('div');
+          item.className = 'item-card';
 
-          const tdName = document.createElement('td');
+          const header = document.createElement('div');
+          header.className = 'item-header';
+
+          const titleWrap = document.createElement('div');
+          titleWrap.className = 'item-title-wrap';
+
           const title = document.createElement('div');
-          title.style.fontWeight = '600';
+          title.className = 'item-title';
           title.textContent = dev.name + (dev.type === 'dummy' ? ' ' + t('settings.badgeDummy', '(Dummy)') : '');
-          const sub = document.createElement('div');
-          sub.className = 'mono muted';
-          sub.textContent = dev.id;
-          tdName.appendChild(title);
-          tdName.appendChild(sub);
 
-          const tdParent = document.createElement('td');
+          const sub = document.createElement('div');
+          sub.className = 'mono muted item-id';
+          sub.textContent = dev.id;
+
+          titleWrap.appendChild(title);
+          titleWrap.appendChild(sub);
+          header.appendChild(titleWrap);
+
+          if (dev.kwhClamped || dev.wattsClamped) {
+            const warn = document.createElement('span');
+            warn.className = 'badge badge-warn';
+            warn.textContent = t('settings.badgeClamped', 'Clamped 0');
+            header.appendChild(warn);
+          }
+
+          item.appendChild(header);
+
+          const parentLabel = document.createElement('div');
+          parentLabel.className = 'parent-field-label';
+          parentLabel.textContent = t('settings.colParent', 'Parent');
+          item.appendChild(parentLabel);
+
           const parentWrap = document.createElement('div');
           parentWrap.className = 'parent-cell';
 
@@ -421,38 +494,48 @@
               }
             });
           });
+
           parentWrap.appendChild(roleIcons);
           parentWrap.appendChild(select);
-          tdParent.appendChild(parentWrap);
+          item.appendChild(parentWrap);
 
-          const tdRaw = document.createElement('td');
-          tdRaw.textContent = dev.rawKwh + ' kWh' + (dev.rawWatts !== null ? ' / ' + dev.rawWatts + ' W' : '');
+          const metrics = document.createElement('div');
+          metrics.className = 'metrics-grid';
 
-          const tdChildren = document.createElement('td');
-          tdChildren.textContent = dev.childIds.length
-            ? '-' + dev.childrenKwhSum + ' kWh' + (dev.rawWatts !== null ? ' / -' + dev.childrenWattsSum + ' W' : '')
-            : '—';
-
-          const tdEff = document.createElement('td');
-          tdEff.textContent = dev.effectiveKwh + ' kWh' + (dev.effectiveWatts !== null ? ' / ' + dev.effectiveWatts + ' W' : '');
-          if (dev.kwhClamped || dev.wattsClamped) {
-            const warn = document.createElement('span');
-            warn.className = 'badge badge-warn';
-            warn.style.marginLeft = '6px';
-            warn.textContent = t('settings.badgeClamped', 'Clamped 0');
-            tdEff.appendChild(warn);
+          function addMetric(labelText, valueText) {
+            const box = document.createElement('div');
+            box.className = 'metric-box';
+            const lbl = document.createElement('div');
+            lbl.className = 'metric-label';
+            lbl.textContent = labelText;
+            const val = document.createElement('div');
+            val.className = 'metric-value';
+            val.textContent = valueText;
+            box.appendChild(lbl);
+            box.appendChild(val);
+            metrics.appendChild(box);
           }
 
-          tr.appendChild(tdName);
-          tr.appendChild(tdParent);
-          tr.appendChild(tdRaw);
-          tr.appendChild(tdChildren);
-          tr.appendChild(tdEff);
-          tbody.appendChild(tr);
+          addMetric(
+            t('settings.colRaw', 'Raw'),
+            dev.rawKwh + ' kWh' + (dev.rawWatts !== null ? ' / ' + dev.rawWatts + ' W' : ''),
+          );
+          addMetric(
+            t('settings.colChildren', 'Children'),
+            dev.childIds.length
+              ? '-' + dev.childrenKwhSum + ' kWh' + (dev.rawWatts !== null ? ' / -' + dev.childrenWattsSum + ' W' : '')
+              : '—',
+          );
+          addMetric(
+            t('settings.colEffective', 'Effective'),
+            dev.effectiveKwh + ' kWh' + (dev.effectiveWatts !== null ? ' / ' + dev.effectiveWatts + ' W' : ''),
+          );
+
+          item.appendChild(metrics);
+          list.appendChild(item);
         });
 
-        table.appendChild(tbody);
-        hierarchyContainer.appendChild(table);
+        hierarchyContainer.appendChild(list);
       }
 
       function renderDiscovered(entities) {
@@ -465,44 +548,49 @@
           return;
         }
 
-        const table = document.createElement('table');
-        table.appendChild(createHeaderRow([
-          t('settings.colEntity', 'Entity'),
-          t('settings.colArea', 'Area'),
-          t('settings.colValues', 'Values'),
-          t('settings.colStatus', 'Status'),
-          '',
-        ]));
+        const list = document.createElement('div');
+        list.className = 'list-stack';
 
-        const tbody = document.createElement('tbody');
         entities.forEach((entity) => {
-          const tr = document.createElement('tr');
+          const item = document.createElement('div');
+          item.className = 'item-card';
 
-          const tdEntity = document.createElement('td');
+          const header = document.createElement('div');
+          header.className = 'item-header';
+
+          const titleWrap = document.createElement('div');
+          titleWrap.className = 'item-title-wrap';
+
           const nameEl = document.createElement('div');
-          nameEl.style.fontWeight = '600';
+          nameEl.className = 'item-title';
           nameEl.textContent = entity.name;
+
           const idEl = document.createElement('div');
-          idEl.className = 'mono muted';
+          idEl.className = 'mono muted item-id';
           idEl.textContent = entity.id;
-          tdEntity.appendChild(nameEl);
-          tdEntity.appendChild(idEl);
 
-          const tdArea = document.createElement('td');
-          tdArea.textContent = entity.area || '—';
+          titleWrap.appendChild(nameEl);
+          titleWrap.appendChild(idEl);
+          header.appendChild(titleWrap);
 
-          const tdVal = document.createElement('td');
-          tdVal.textContent = entity.kwh + ' kWh' + (entity.watts !== null ? ' / ' + entity.watts + ' W' : '');
-
-          const tdStatus = document.createElement('td');
           const badge = document.createElement('span');
           badge.className = entity.paired ? 'badge badge-ok' : 'badge badge-info';
           badge.textContent = entity.paired
             ? t('settings.badgePaired', 'Paired')
             : t('settings.badgeReady', 'Ready to pair');
-          tdStatus.appendChild(badge);
+          header.appendChild(badge);
 
-          const tdAction = document.createElement('td');
+          item.appendChild(header);
+
+          const meta = document.createElement('div');
+          meta.className = 'entity-meta';
+
+          const valEl = document.createElement('span');
+          valEl.textContent = (entity.area ? entity.area + ' • ' : '')
+            + entity.kwh + ' kWh'
+            + (entity.watts !== null ? ' / ' + entity.watts + ' W' : '');
+          meta.appendChild(valEl);
+
           if (!entity.paired) {
             const btn = document.createElement('button');
             btn.className = 'btn-danger';
@@ -514,19 +602,14 @@
                 refresh();
               });
             });
-            tdAction.appendChild(btn);
+            meta.appendChild(btn);
           }
 
-          tr.appendChild(tdEntity);
-          tr.appendChild(tdArea);
-          tr.appendChild(tdVal);
-          tr.appendChild(tdStatus);
-          tr.appendChild(tdAction);
-          tbody.appendChild(tr);
+          item.appendChild(meta);
+          list.appendChild(item);
         });
 
-        table.appendChild(tbody);
-        discoveredContainer.appendChild(table);
+        discoveredContainer.appendChild(list);
       }
 
       function renderLogs(logs) {
