@@ -90,7 +90,7 @@
       <select id="parentSelect">
         <option value="">— None (root device) —</option>
       </select>
-      <div class="hint">Values set via Homey Flows will be subtracted from this parent device.</div>
+      <div id="parentHint" class="hint">Values set via Homey Flows will be subtracted from this parent device.</div>
     </div>
 
     <div class="row">
@@ -111,7 +111,9 @@
     (function () {
       const heading = document.getElementById('heading');
       const nameLabel = document.getElementById('nameLabel');
+      const deviceNameInput = document.getElementById('deviceName');
       const parentLabel = document.getElementById('parentLabel');
+      const parentHint = document.getElementById('parentHint');
       const initialKwhLabel = document.getElementById('initialKwhLabel');
       const initialWattsLabel = document.getElementById('initialWattsLabel');
       const createBtn = document.getElementById('createBtn');
@@ -129,7 +131,9 @@
 
       heading.textContent = t('pair.dummy.title', 'Add Dummy Energy Child');
       nameLabel.textContent = t('pair.dummy.nameLabel', 'Device name');
+      deviceNameInput.placeholder = t('pair.dummy.namePlaceholder', 'e.g. Soundbar (Dummy)');
       parentLabel.textContent = t('pair.dummy.parentLabel', 'Parent device (optional)');
+      parentHint.textContent = t('pair.dummy.parentHint', 'Values set via Homey Flows will be subtracted from this parent device.');
       initialKwhLabel.textContent = t('pair.dummy.initialKwhLabel', 'Initial energy (kWh)');
       initialWattsLabel.textContent = t('pair.dummy.initialWattsLabel', 'Initial power (W)');
       createBtn.textContent = t('pair.dummy.createButton', 'Create Dummy Child');
@@ -156,9 +160,9 @@
 
       createBtn.addEventListener('click', function () {
         errorBox.style.display = 'none';
-        const name = document.getElementById('deviceName').value.trim();
+        const name = deviceNameInput.value.trim();
         if (!name) {
-          errorBox.textContent = 'Please enter a device name.';
+          errorBox.textContent = t('pair.dummy.nameRequired', 'Please enter a device name.');
           errorBox.style.display = 'block';
           return;
         }

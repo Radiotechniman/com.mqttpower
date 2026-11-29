@@ -1,49 +1,50 @@
 # =============================================================================
-# Home Assistant Package: Energy & Power Sensors -> MQTT voor Homey
-# Bestand: config/packages/ha_energy_to_mqtt.yaml
+# Home Assistant Package: Energy & Power Sensors -> MQTT for Homey
+# File: config/packages/ha_energy_to_mqtt.yaml
 # =============================================================================
 #
-# INSTALLATIE (aanbevolen via Home Assistant Packages):
-# 1. Voeg in `configuration.yaml` toe onder `homeassistant:`:
+# INSTALLATION (recommended via Home Assistant Packages):
+# 1. Add the following under `homeassistant:` in `configuration.yaml`:
 #
 #    homeassistant:
 #      packages: !include_dir_named packages
 #
-# 2. Plaats dit bestand in `/config/packages/ha_energy_to_mqtt.yaml`.
-# 3. Controleer je configuratie via Ontwikkelhulpmiddelen -> YAML -> Controleer
-#    en herlaad Scripts & Automatiseringen (of herstart Home Assistant).
+# 2. Place this file at `/config/packages/ha_energy_to_mqtt.yaml`.
+# 3. Validate your configuration under Developer Tools -> YAML -> Check
+#    Configuration, then reload Scripts & Automations (or restart HA).
 #
-# VEREISTEN:
-# - De officiële Home Assistant MQTT-integratie is geconfigureerd en verbonden
-#   met dezelfde MQTT-broker als de Homey MQTT Client app (`nl.scanno.mqtt`).
-# - Home Assistant 2024.8+ (voor `action: mqtt.publish`; gebruik in oudere
-#   versies `service: mqtt.publish`).
+# REQUIREMENTS:
+# - The official Home Assistant MQTT integration is configured and connected
+#   to the same MQTT broker as the Homey MQTT Client app (`nl.scanno.mqtt`).
+# - Home Assistant 2024.8+ (uses `action: mqtt.publish`; on older versions,
+#   replace `action:` with `service:`).
 #
-# FILTERKEUZES (pas aan in `script.publish_all_homey_energy_sensors` hieronder):
-# - Optie A (AANBEVOLEN - Label opt-in):
-#     Maak in Home Assistant een label `homey_energy` aan (Instellingen -> Labels)
-#     en ken dit label toe aan de energie-sensoren (kWh) die je naar Homey wilt
-#     sturen. Zet `use_label_filter: true`.
-# - Optie B (Automatisch alle kWh-sensoren + uitsluitingslijst):
-#     Zet `use_label_filter: false`. Alle sensoren met `device_class: energy`
-#     of `unit_of_measurement: kWh` worden gepubliceerd, behalve entiteiten in
+# FILTERING OPTIONS (configure inside `script.publish_all_homey_energy_sensors`):
+# - Option A (RECOMMENDED - Opt-in by Label):
+#     Create a `homey_energy` label in Home Assistant (Settings -> Labels)
+#     and assign it to the energy (kWh) sensors you want to send to Homey.
+#     Set `use_label_filter: true`.
+# - Option B (All kWh sensors + Exclusion List):
+#     Set `use_label_filter: false`. All sensors with `device_class: energy`
+#     or `unit_of_measurement: kWh` will be published, except those listed in
 #     `exclude_entities`.
 # =============================================================================
 
 script:
   publish_single_homey_energy_sensor:
-    alias: "Homey MQTT: Publiceer één energiesensor"
+    alias: "Homey MQTT: Publish single energy sensor"
     description: >-
-      Publiceert de huidige kWh-waarde, bijbehorend vermogen (W, indien aanwezig
-      op hetzelfde HA-apparaat), naam en ruimte als retained JSON-bericht.
+      Publishes the current kWh reading, matching power sensor (W, if available
+      on the same Home Assistant device), friendly name, and area as a retained
+      JSON message.
     mode: parallel
     max: 50
     fields:
       entity_id:
-        description: "De Home Assistant energy entity_id (bijv. sensor.stekkerblok_kwh)"
-        example: "sensor.stekkerblok_kwh"
+        description: "The Home Assistant energy entity_id (e.g. sensor.powerstrip_kwh)"
+        example: "sensor.powerstrip_kwh"
       topic_prefix:
-        description: "MQTT topic-prefix (moet overeenkomen met de Homey app-instelling)"
+        description: "MQTT topic prefix (must match the Homey app setting)"
         default: "homey_ha_energy/"
     variables:
       prefix: >-
@@ -58,7 +59,7 @@ script:
       updated_at: >-
         {% set st = states[entity_id] %}
         {{ st.last_updated.isoformat() if st is not none else now().isoformat() }}
-      # Zoek automatisch een gekoppelde vermogenssensor (W) op hetzelfde HA-apparaat
+      # Automatically locate a paired power sensor (W) on the same Home Assistant device
       power_entity: >-
         {% set dev_id = device_id(entity_id) %}
         {% if dev_id %}
@@ -109,19 +110,19 @@ script:
             {{ data | to_json }}
 
   publish_all_homey_energy_sensors:
-    alias: "Homey MQTT: Publiceer alle geselecteerde energiesensoren"
+    alias: "Homey MQTT: Publish all selected energy sensors"
     description: >-
-      Loopt over alle geselecteerde kWh-sensoren en publiceert ze als retained
-      JSON-berichten naar het Homey MQTT topic.
+      Iterates over all selected kWh sensors and publishes them as retained
+      JSON payloads to the Homey MQTT topic.
     mode: single
     variables:
-      # --- CONFIGURATIE ------------------------------------------------------
+      # --- CONFIGURATION -----------------------------------------------------
       topic_prefix: "homey_ha_energy/"
-      # Zet op `true` om alleen sensoren met label `homey_energy` te sturen,
-      # of op `false` om alle kWh-sensoren te sturen (minus `exclude_entities`).
+      # Set to `true` to publish only sensors with the `homey_energy` label,
+      # or `false` to publish all kWh sensors (minus `exclude_entities`).
       use_label_filter: false
       label_name: "homey_energy"
-      # Entiteiten die nooit naar Homey gepubliceerd mogen worden:
+      # Entities that should never be published to Homey:
       exclude_entities:
         - sensor.example_ignore_me_kwh
       # -----------------------------------------------------------------------
@@ -162,35 +163,35 @@ script:
 
 automation:
   - id: homey_ha_energy_mqtt_periodic_sync
-    alias: "Homey MQTT: Synchroniseer energiesensoren (start + interval)"
+    alias: "Homey MQTT: Sync energy sensors (startup + interval)"
     description: >-
-      Publiceert alle geselecteerde energie- en vermogenssensoren bij het
-      opstarten van Home Assistant en periodiek elke 5 minuten (retain: true).
+      Publishes all selected energy and power sensors on Home Assistant startup
+      and periodically every 5 minutes (retain: true).
     mode: single
     triggers:
-      # 1) Direct na het opstarten van Home Assistant
+      # 1) Immediately after Home Assistant starts
       - trigger: homeassistant
         event: start
-      # 2) Periodieke volledige synchronisatie (pas "/5" aan naar bijv. "/1" of "/15")
+      # 2) Periodic full sync (adjust "/5" to e.g. "/1" or "/15" as desired)
       - trigger: time_pattern
         minutes: "/5"
     actions:
       - action: script.publish_all_homey_energy_sensors
 
   # ---------------------------------------------------------------------------
-  # OPTIONEEL: Directe update bij wijziging van specifieke belangrijke sensoren
-  # Haal het commentaar weg en vul je eigen kWh- of W-sensoren in voor
-  # vrijwel realtime updates (bijv. stekkerblokken en gekoppelde kinderen).
+  # OPTIONAL: Immediate update on state change for specific key sensors
+  # Uncomment and list your kWh sensors for near-realtime updates (e.g. smart
+  # power strips and their child plugs).
   # ---------------------------------------------------------------------------
   # - id: homey_ha_energy_mqtt_realtime_sync
-  #   alias: "Homey MQTT: Realtime update geselecteerde energiesensoren"
+  #   alias: "Homey MQTT: Realtime update selected energy sensors"
   #   mode: parallel
   #   max: 25
   #   triggers:
   #     - trigger: state
   #       entity_id:
-  #         - sensor.stekkerblok_woonkamer_kwh
-  #         - sensor.tv_stekker_kwh
+  #         - sensor.powerstrip_livingroom_kwh
+  #         - sensor.tv_plug_kwh
   #   conditions:
   #     - condition: template
   #       value_template: "{{ trigger.to_state is not none and trigger.to_state.state | is_number }}"

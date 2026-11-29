@@ -125,7 +125,7 @@
     <div class="field">
       <label for="topicPrefix" id="prefixLabel">MQTT Topic Prefix</label>
       <input id="topicPrefix" type="text" placeholder="homey_ha_energy/" />
-      <div class="muted">Subscribes to <code>&lt;prefix&gt;#</code> and reads <code>&lt;prefix&gt;&lt;entity_slug&gt;/state</code>.</div>
+      <div id="prefixHint" class="muted">Subscribes to &lt;prefix&gt;# and reads &lt;prefix&gt;&lt;entity_slug&gt;/state.</div>
     </div>
 
     <div class="checkbox-row">
@@ -173,7 +173,9 @@
       }
 
       document.getElementById('mqttSectionTitle').textContent = t('settings.mqttSection', 'MQTT Connection (nl.scanno.mqtt)');
+      mqttBadge.textContent = t('settings.statusLoading', 'Loading...');
       document.getElementById('prefixLabel').textContent = t('settings.prefixLabel', 'MQTT Topic Prefix');
+      document.getElementById('prefixHint').textContent = t('settings.prefixHint', 'Subscribes to <prefix># and reads <prefix><entity_slug>/state.');
       document.getElementById('autoSyncLabel').textContent = t('settings.autoSyncLabel', 'Auto-discover & sync incoming entities');
       document.getElementById('saveConfigBtn').textContent = t('settings.saveConfig', 'Save configuration');
       document.getElementById('reconnectBtn').textContent = t('settings.reconnect', 'Reconnect / Resubscribe');
@@ -186,6 +188,18 @@
       topicPrefixInput.addEventListener('focus', () => { isEditingPrefix = true; });
       topicPrefixInput.addEventListener('blur', () => { isEditingPrefix = false; });
 
+      function createHeaderRow(labels) {
+        const thead = document.createElement('thead');
+        const tr = document.createElement('tr');
+        labels.forEach((label) => {
+          const th = document.createElement('th');
+          th.textContent = label;
+          tr.appendChild(th);
+        });
+        thead.appendChild(tr);
+        return thead;
+      }
+
       function renderStatus(status) {
         if (!status) return;
 
@@ -197,17 +211,20 @@
         const mqtt = status.mqtt || {};
         if (mqtt.registered && !mqtt.failedSubscriptions) {
           mqttBadge.className = 'badge badge-ok';
-          mqttBadge.textContent = 'Connected';
+          mqttBadge.textContent = t('settings.statusConnected', 'Connected');
         } else if (mqtt.installed) {
           mqttBadge.className = 'badge badge-warn';
-          mqttBadge.textContent = mqtt.failedSubscriptions ? 'Retry pending' : 'Connecting...';
+          mqttBadge.textContent = mqtt.failedSubscriptions
+            ? t('settings.statusRetryPending', 'Retry pending')
+            : t('settings.statusConnecting', 'Connecting...');
         } else {
           mqttBadge.className = 'badge badge-err';
-          mqttBadge.textContent = 'nl.scanno.mqtt not found';
+          mqttBadge.textContent = t('settings.statusNotFound', 'nl.scanno.mqtt not found');
         }
 
         const topics = Array.isArray(mqtt.subscribedTopics) ? mqtt.subscribedTopics.join(', ') : '—';
-        mqttDetails.textContent = 'Subscribed: ' + topics + (mqtt.lastError ? ' | Error: ' + mqtt.lastError : '');
+        mqttDetails.textContent = t('settings.subscribedLabel', 'Subscribed') + ': ' + topics
+          + (mqtt.lastError ? ' | ' + t('settings.errorLabel', 'Error') + ': ' + mqtt.lastError : '');
 
         renderHierarchy(status.devices || []);
         renderDiscovered(status.discoveredEntities || []);
@@ -219,15 +236,19 @@
         if (!devices.length) {
           const empty = document.createElement('div');
           empty.className = 'empty';
-          empty.textContent = 'No paired devices yet. Add an MQTT Energy Sensor or Dummy Energy Child in Homey Devices.';
+          empty.textContent = t('settings.emptyHierarchy', 'No paired devices yet. Add an MQTT Energy Sensor or Dummy Energy Child in Homey Devices.');
           hierarchyContainer.appendChild(empty);
           return;
         }
 
         const table = document.createElement('table');
-        const thead = document.createElement('thead');
-        thead.innerHTML = '<tr><th>Device</th><th>Parent</th><th>Raw</th><th>Children</th><th>Effective</th></tr>';
-        table.appendChild(thead);
+        table.appendChild(createHeaderRow([
+          t('settings.colDevice', 'Device'),
+          t('settings.colParent', 'Parent'),
+          t('settings.colRaw', 'Raw'),
+          t('settings.colChildren', 'Children'),
+          t('settings.colEffective', 'Effective'),
+        ]));
 
         const tbody = document.createElement('tbody');
         devices.forEach((dev) => {
@@ -236,7 +257,7 @@
           const tdName = document.createElement('td');
           const title = document.createElement('div');
           title.style.fontWeight = '600';
-          title.textContent = dev.name + (dev.type === 'dummy' ? ' (Dummy)' : '');
+          title.textContent = dev.name + (dev.type === 'dummy' ? ' ' + t('settings.badgeDummy', '(Dummy)') : '');
           const sub = document.createElement('div');
           sub.className = 'mono muted';
           sub.textContent = dev.id;
@@ -287,7 +308,7 @@
             const warn = document.createElement('span');
             warn.className = 'badge badge-warn';
             warn.style.marginLeft = '6px';
-            warn.textContent = 'Clamped 0';
+            warn.textContent = t('settings.badgeClamped', 'Clamped 0');
             tdEff.appendChild(warn);
           }
 
@@ -308,15 +329,19 @@
         if (!entities.length) {
           const empty = document.createElement('div');
           empty.className = 'empty';
-          empty.textContent = 'No MQTT entities received yet. Check your Home Assistant automation and topic prefix.';
+          empty.textContent = t('settings.emptyDiscovered', 'No MQTT entities received yet. Check your Home Assistant automation and topic prefix.');
           discoveredContainer.appendChild(empty);
           return;
         }
 
         const table = document.createElement('table');
-        const thead = document.createElement('thead');
-        thead.innerHTML = '<tr><th>Entity</th><th>Area</th><th>Values</th><th>Status</th><th></th></tr>';
-        table.appendChild(thead);
+        table.appendChild(createHeaderRow([
+          t('settings.colEntity', 'Entity'),
+          t('settings.colArea', 'Area'),
+          t('settings.colValues', 'Values'),
+          t('settings.colStatus', 'Status'),
+          '',
+        ]));
 
         const tbody = document.createElement('tbody');
         entities.forEach((entity) => {
@@ -341,7 +366,9 @@
           const tdStatus = document.createElement('td');
           const badge = document.createElement('span');
           badge.className = entity.paired ? 'badge badge-ok' : 'badge badge-info';
-          badge.textContent = entity.paired ? 'Paired' : 'Ready to pair';
+          badge.textContent = entity.paired
+            ? t('settings.badgePaired', 'Paired')
+            : t('settings.badgeReady', 'Ready to pair');
           tdStatus.appendChild(badge);
 
           const tdAction = document.createElement('td');
@@ -349,7 +376,7 @@
             const btn = document.createElement('button');
             btn.className = 'btn-danger';
             btn.type = 'button';
-            btn.textContent = 'Remove';
+            btn.textContent = t('settings.removeBtn', 'Remove');
             btn.addEventListener('click', () => {
               Homey.api('DELETE', '/entities/' + encodeURIComponent(entity.id), (err) => {
                 if (err) Homey.alert(err.message || String(err));
@@ -374,7 +401,7 @@
       function renderLogs(logs) {
         logsContainer.innerHTML = '';
         if (!logs.length) {
-          logsContainer.textContent = 'No log entries yet.';
+          logsContainer.textContent = t('settings.emptyLogs', 'No log entries yet.');
           return;
         }
         logs.forEach((entry) => {
