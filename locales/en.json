@@ -36,7 +36,10 @@
     "removeBtn": "Remove",
     "emptyHierarchy": "No paired devices yet. Add an MQTT Energy Sensor or Dummy Energy Child in Homey Devices.",
     "emptyDiscovered": "No MQTT entities received yet. Check your Home Assistant automation and topic prefix.",
-    "emptyLogs": "No log entries yet."
+    "emptyLogs": "No log entries yet.",
+    "roleParent": "Parent device",
+    "roleChild": "Child device",
+    "roleStandalone": "Standalone device"
   },
   "errors": {
     "selfParent": "A device cannot be its own parent.",

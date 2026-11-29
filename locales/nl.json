@@ -36,7 +36,10 @@
     "removeBtn": "Verwijderen",
     "emptyHierarchy": "Nog geen gekoppelde apparaten. Voeg een MQTT Energiesensor of Dummy Energiekind toe via Homey Apparaten.",
     "emptyDiscovered": "Nog geen MQTT-entiteiten ontvangen. Controleer je Home Assistant-automatisering en topic-prefix.",
-    "emptyLogs": "Nog geen logmeldingen."
+    "emptyLogs": "Nog geen logmeldingen.",
+    "roleParent": "Ouder-apparaat",
+    "roleChild": "Kind-apparaat",
+    "roleStandalone": "Los apparaat"
   },
   "errors": {
     "selfParent": "Een apparaat kan niet zijn eigen ouder zijn.",

@@ -112,6 +112,69 @@
     .log-error { color: #fca5a5; }
     .empty { color: #64748b; font-style: italic; padding: 6px 0; }
     .table-wrap { overflow-x: auto; }
+    .parent-cell {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .parent-cell select {
+      flex: 1;
+      min-width: 140px;
+    }
+    .role-icons {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 26px;
+      flex-shrink: 0;
+    }
+    .role-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      flex-shrink: 0;
+    }
+    .role-icon svg {
+      width: 16px;
+      height: 16px;
+      display: block;
+    }
+    .role-parent {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+    }
+    .role-child {
+      background: #ede9fe;
+      color: #6d28d9;
+      border: 1px solid #ddd6fe;
+    }
+    .role-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      font-size: 12px;
+      color: #475569;
+    }
+    .role-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .role-legend .role-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+    }
+    .role-legend .role-icon svg {
+      width: 13px;
+      height: 13px;
+    }
   </style>
 </head>
 <body>
@@ -231,6 +294,32 @@
         renderLogs(status.logs || []);
       }
 
+      function createRoleIcon(role, tooltip) {
+        const span = document.createElement('span');
+        span.className = 'role-icon ' + (role === 'parent' ? 'role-parent' : 'role-child');
+        span.title = tooltip;
+        span.setAttribute('aria-label', tooltip);
+
+        if (role === 'parent') {
+          // Power strip / parent hub branching out to child nodes
+          span.innerHTML =
+            '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+              '<rect x="6.5" y="2" width="7" height="4.5" rx="1.2" fill="currentColor" fill-opacity="0.18"/>' +
+              '<path d="M10 6.5V10.5M10 10.5H4.5V13.5M10 10.5H15.5V13.5"/>' +
+              '<circle cx="4.5" cy="15.5" r="2"/>' +
+              '<circle cx="15.5" cy="15.5" r="2"/>' +
+            '</svg>';
+        } else {
+          // Child sub-device arrow branching from a parent
+          span.innerHTML =
+            '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+              '<path d="M5 3.5V12.5H14.5"/>' +
+              '<path d="M11.5 9.5L15 12.5L11.5 15.5"/>' +
+            '</svg>';
+        }
+        return span;
+      }
+
       function renderHierarchy(devices) {
         hierarchyContainer.innerHTML = '';
         if (!devices.length) {
@@ -240,6 +329,27 @@
           hierarchyContainer.appendChild(empty);
           return;
         }
+
+        const legend = document.createElement('div');
+        legend.className = 'role-legend';
+
+        const parentLegend = document.createElement('span');
+        parentLegend.className = 'role-legend-item';
+        parentLegend.appendChild(createRoleIcon('parent', t('settings.roleParent', 'Parent device')));
+        const parentLegendText = document.createElement('span');
+        parentLegendText.textContent = t('settings.roleParent', 'Parent device');
+        parentLegend.appendChild(parentLegendText);
+
+        const childLegend = document.createElement('span');
+        childLegend.className = 'role-legend-item';
+        childLegend.appendChild(createRoleIcon('child', t('settings.roleChild', 'Child device')));
+        const childLegendText = document.createElement('span');
+        childLegendText.textContent = t('settings.roleChild', 'Child device');
+        childLegend.appendChild(childLegendText);
+
+        legend.appendChild(parentLegend);
+        legend.appendChild(childLegend);
+        hierarchyContainer.appendChild(legend);
 
         const table = document.createElement('table');
         table.appendChild(createHeaderRow([
@@ -265,6 +375,25 @@
           tdName.appendChild(sub);
 
           const tdParent = document.createElement('td');
+          const parentWrap = document.createElement('div');
+          parentWrap.className = 'parent-cell';
+
+          const roleIcons = document.createElement('span');
+          roleIcons.className = 'role-icons';
+          const isParent = Array.isArray(dev.childIds) && dev.childIds.length > 0;
+          const isChild = Boolean(dev.parentId);
+
+          if (isParent) {
+            roleIcons.appendChild(
+              createRoleIcon('parent', t('settings.roleParent', 'Parent device') + ' (' + dev.childIds.length + ')'),
+            );
+          }
+          if (isChild) {
+            roleIcons.appendChild(
+              createRoleIcon('child', t('settings.roleChild', 'Child device')),
+            );
+          }
+
           const select = document.createElement('select');
           const noneOpt = document.createElement('option');
           noneOpt.value = '';
@@ -292,7 +421,9 @@
               }
             });
           });
-          tdParent.appendChild(select);
+          parentWrap.appendChild(roleIcons);
+          parentWrap.appendChild(select);
+          tdParent.appendChild(parentWrap);
 
           const tdRaw = document.createElement('td');
           tdRaw.textContent = dev.rawKwh + ' kWh' + (dev.rawWatts !== null ? ' / ' + dev.rawWatts + ' W' : '');
