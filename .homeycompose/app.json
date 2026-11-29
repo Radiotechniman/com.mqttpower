@@ -1,0 +1,63 @@
+{
+  "id": "com.mqttpower.rtm",
+  "version": "1.0.0",
+  "compatibility": ">=12.4.0",
+  "sdk": 3,
+  "platforms": [
+    "local"
+  ],
+  "name": {
+    "en": "MQTT Power & Energy",
+    "nl": "MQTT Power & Energy"
+  },
+  "description": {
+    "en": "Import Home Assistant energy (kWh) and power (W) sensors via MQTT with parent/child deduction and Flow-driven dummy children.",
+    "nl": "Importeer Home Assistant energie- (kWh) en vermogenssensoren (W) via MQTT met ouder/kind-aftrek en dummy-kinderen via Flows."
+  },
+  "category": [
+    "energy",
+    "tools"
+  ],
+  "brandColor": "#0E7490",
+  "permissions": [
+    "homey:app:nl.scanno.mqtt"
+  ],
+  "images": {
+    "small": "/assets/images/small.png",
+    "large": "/assets/images/large.png",
+    "xlarge": "/assets/images/xlarge.png"
+  },
+  "author": {
+    "name": "radiotechniman"
+  },
+  "source": "https://github.com/Radiotechniman/com.mqttpower",
+  "bugs": {
+    "url": "https://github.com/Radiotechniman/com.mqttpower/issues"
+  },
+  "api": {
+    "getStatus": {
+      "method": "GET",
+      "path": "/status"
+    },
+    "updateConfig": {
+      "method": "PUT",
+      "path": "/config"
+    },
+    "reconnectMqtt": {
+      "method": "POST",
+      "path": "/reconnect"
+    },
+    "updateHierarchy": {
+      "method": "PUT",
+      "path": "/hierarchy"
+    },
+    "clearLogs": {
+      "method": "DELETE",
+      "path": "/logs"
+    },
+    "removeDiscoveredEntity": {
+      "method": "DELETE",
+      "path": "/entities/:entityId"
+    }
+  }
+}

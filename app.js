@@ -1,0 +1,418 @@
+'use strict';
+
+const Homey = require('homey');
+const {
+  DEFAULT_TOPIC_PREFIX,
+  normalizeTopicPrefix,
+  buildSubscriptionTopic,
+  parseEnergyMessage,
+} = require('./lib/PayloadParser');
+const { MqttClientBridge } = require('./lib/MqttClientBridge');
+const { EntityRegistry } = require('./lib/EntityRegistry');
+const { EnergyHierarchyEngine } = require('./lib/EnergyHierarchyEngine');
+
+const SETTINGS_KEYS = {
+  TOPIC_PREFIX: 'mqtt_topic_prefix',
+  AUTO_SYNC: 'auto_sync_enabled',
+  DISCOVERED_ENTITIES: 'discovered_entities_cache',
+};
+
+const MAX_LOG_ENTRIES = 120;
+
+class MqttPowerApp extends Homey.App {
+  async onInit() {
+    this._logs = [];
+    this._devices = new Map();
+    this._persistTimer = null;
+
+    this.entityRegistry = new EntityRegistry();
+    this.hierarchyEngine = new EnergyHierarchyEngine();
+
+    this._topicPrefix = normalizeTopicPrefix(
+      this.homey.settings.get(SETTINGS_KEYS.TOPIC_PREFIX) || DEFAULT_TOPIC_PREFIX,
+    );
+    const storedAutoSync = this.homey.settings.get(SETTINGS_KEYS.AUTO_SYNC);
+    this._autoSyncEnabled = storedAutoSync === null || storedAutoSync === undefined
+      ? true
+      : Boolean(storedAutoSync);
+
+    // Hydrate last known entity values so they are available right away after restart
+    const cachedEntities = this.homey.settings.get(SETTINGS_KEYS.DISCOVERED_ENTITIES);
+    if (Array.isArray(cachedEntities)) {
+      this.entityRegistry.hydrate(cachedEntities);
+      this.addLog('info', `Hydrated ${this.entityRegistry.size()} cached MQTT entities from storage`);
+    }
+
+    this._registerFlowActions();
+
+    // Connect to official MQTT Client app (`nl.scanno.mqtt`)
+    this.mqttBridge = new MqttClientBridge(this.homey, {
+      reference: 'com.mqttpower.rtm',
+      logger: {
+        log: (...args) => this.addLog('info', args.join(' ')),
+        error: (...args) => this.addLog('error', args.join(' ')),
+      },
+    });
+
+    this.mqttBridge.on('message', (topic, message) => {
+      this._handleMqttMessage(topic, message).catch((err) => {
+        this.addLog('error', `Unhandled MQTT message error on "${topic}": ${err.message}`);
+      });
+    });
+
+    this.mqttBridge.on('registered', () => {
+      this.addLog('info', 'MQTT Client (nl.scanno.mqtt) is ready and subscribed');
+      this._emitRealtimeState();
+    });
+
+    this.mqttBridge.on('unregistered', () => {
+      this.addLog('warn', 'MQTT Client (nl.scanno.mqtt) disconnected or restarted; waiting for reconnect');
+      this._emitRealtimeState();
+    });
+
+    this.mqttBridge.on('status', () => {
+      this._emitRealtimeState();
+    });
+
+    const subscriptionTopic = buildSubscriptionTopic(this._topicPrefix);
+    await this.mqttBridge.subscribe(subscriptionTopic);
+    await this.mqttBridge.connect();
+
+    this.addLog('info', `MQTT Power & Energy initialized (prefix: "${this._topicPrefix}", auto-sync: ${this._autoSyncEnabled})`);
+  }
+
+  async onUninit() {
+    if (this._persistTimer) {
+      clearTimeout(this._persistTimer);
+      this._persistTimer = null;
+      this._flushEntityCache();
+    }
+
+    if (this.mqttBridge) {
+      await this.mqttBridge.disconnect();
+    }
+  }
+
+  _registerFlowActions() {
+    const setEnergyCard = this.homey.flow.getActionCard('dummy_set_energy');
+    setEnergyCard.registerRunListener(async (args) => {
+      await args.device.setDummyEnergy(args.kwh);
+      return true;
+    });
+
+    const addEnergyCard = this.homey.flow.getActionCard('dummy_add_energy');
+    addEnergyCard.registerRunListener(async (args) => {
+      await args.device.addDummyEnergy(args.delta_kwh);
+      return true;
+    });
+
+    const setPowerCard = this.homey.flow.getActionCard('dummy_set_power');
+    setPowerCard.registerRunListener(async (args) => {
+      await args.device.setDummyPower(args.watts);
+      return true;
+    });
+  }
+
+  addLog(level, message) {
+    const entry = {
+      ts: new Date().toISOString(),
+      level,
+      message: String(message),
+    };
+    this._logs.unshift(entry);
+    if (this._logs.length > MAX_LOG_ENTRIES) {
+      this._logs.length = MAX_LOG_ENTRIES;
+    }
+
+    if (level === 'error') {
+      this.error(message);
+    } else if (level === 'warn') {
+      this.log(`[WARN] ${message}`);
+    } else {
+      this.log(message);
+    }
+  }
+
+  _schedulePersistEntityCache() {
+    if (this._persistTimer) {
+      return;
+    }
+    this._persistTimer = setTimeout(() => {
+      this._persistTimer = null;
+      this._flushEntityCache();
+    }, 1500);
+    if (typeof this._persistTimer.unref === 'function') {
+      this._persistTimer.unref();
+    }
+  }
+
+  _flushEntityCache() {
+    try {
+      this.homey.settings.set(SETTINGS_KEYS.DISCOVERED_ENTITIES, this.entityRegistry.toJSON());
+    } catch (err) {
+      this.error('Failed to persist entity cache:', err.message);
+    }
+  }
+
+  _emitRealtimeState() {
+    try {
+      this.homey.api.realtime('status_updated', this.getStatus());
+    } catch (err) {
+      // Realtime may not have active listeners
+    }
+  }
+
+  async _handleMqttMessage(topic, rawMessage) {
+    const result = parseEnergyMessage(topic, rawMessage, this._topicPrefix);
+
+    if (!result.ok) {
+      if (result.ignored) {
+        return;
+      }
+      if (result.cleared) {
+        this.addLog('info', `Retained MQTT topic cleared: ${topic}`);
+        return;
+      }
+      this.addLog('warn', `Skipped invalid MQTT payload on "${topic}": ${result.reason}`);
+      return;
+    }
+
+    for (const warning of result.warnings) {
+      this.addLog('warn', warning);
+    }
+
+    const { entity } = result;
+    const pairedDevice = this._devices.get(entity.id);
+
+    if (this._autoSyncEnabled || pairedDevice || this.entityRegistry.has(entity.id)) {
+      const { isNew } = this.entityRegistry.upsert(entity);
+      this._schedulePersistEntityCache();
+
+      if (isNew && !pairedDevice) {
+        this.addLog(
+          'info',
+          `Discovered new Home Assistant energy entity "${entity.id}" (${entity.name}, ${entity.kwh} kWh${entity.watts !== null ? `, ${entity.watts} W` : ''}). Ready to add via Homey Devices.`,
+        );
+      }
+    }
+
+    if (pairedDevice && typeof pairedDevice.applyRawFromMqtt === 'function') {
+      await pairedDevice.applyRawFromMqtt(entity);
+    }
+
+    this._emitRealtimeState();
+  }
+
+  /**
+   * Registers a Homey device instance (MQTT Energy Sensor or Dummy Child) with the app & hierarchy engine.
+   */
+  async registerDevice(device, nodeConfig) {
+    const id = nodeConfig.id;
+    this._devices.set(id, device);
+
+    const affectedIds = this.hierarchyEngine.registerNode(nodeConfig);
+    await this.recalculateNodes(affectedIds);
+    this._emitRealtimeState();
+  }
+
+  /**
+   * Unregisters a deleted Homey device and recalculates any former parent or detached children.
+   */
+  async unregisterDevice(deviceId) {
+    this._devices.delete(deviceId);
+    const affectedIds = this.hierarchyEngine.unregisterNode(deviceId);
+    await this.recalculateNodes(affectedIds);
+    this._emitRealtimeState();
+  }
+
+  /**
+   * Updates raw values for a registered device and recalculates it + its parent.
+   */
+  async updateDeviceRawValues(deviceId, values) {
+    const affectedIds = this.hierarchyEngine.updateNodeValues(deviceId, values);
+    await this.recalculateNodes(affectedIds);
+    this._emitRealtimeState();
+  }
+
+  /**
+   * Validates and sets a device's parent link. Throws localized error on self/circular/unknown parent.
+   */
+  async validateAndSetParent(childId, parentReference) {
+    try {
+      const result = this.hierarchyEngine.setParent(childId, parentReference);
+      await this.recalculateNodes(result.affectedIds);
+      this._emitRealtimeState();
+      return result;
+    } catch (err) {
+      if (err.code === 'SELF_PARENT') {
+        throw new Error(this.homey.__('errors.selfParent'));
+      }
+      if (err.code === 'CIRCULAR_PARENT') {
+        throw new Error(this.homey.__('errors.circularParent'));
+      }
+      if (err.code === 'UNKNOWN_PARENT') {
+        throw new Error(this.homey.__('errors.unknownParent'));
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Recalculates effective energy/power for the given device IDs and pushes updates to Homey capabilities.
+   */
+  async recalculateNodes(nodeIds) {
+    const uniqueIds = new Set(nodeIds);
+    for (const id of uniqueIds) {
+      const calc = this.hierarchyEngine.calculateEffective(id);
+      if (!calc) {
+        continue;
+      }
+
+      for (const warning of calc.warnings) {
+        this.addLog('warn', warning);
+      }
+
+      const device = this._devices.get(id);
+      if (device && typeof device.applyEffectiveValues === 'function') {
+        try {
+          await device.applyEffectiveValues(calc);
+        } catch (err) {
+          this.addLog('error', `Failed to apply effective values to "${id}": ${err.message}`);
+        }
+      }
+    }
+  }
+
+  getCachedEntity(entityId) {
+    return this.entityRegistry.get(entityId);
+  }
+
+  getPairedEntityIds() {
+    const ids = new Set();
+    for (const [id, device] of this._devices.entries()) {
+      const data = device.getData();
+      if (data && data.id) {
+        ids.add(data.id);
+      } else {
+        ids.add(id);
+      }
+    }
+    return ids;
+  }
+
+  /**
+   * Returns discovered MQTT entities that are not yet paired as Homey devices (strictly deduplicated by entity_id).
+   */
+  getUnpairedSensorCandidates() {
+    const pairedIds = this.getPairedEntityIds();
+    return this.entityRegistry.getUnpaired(pairedIds);
+  }
+
+  /**
+   * Returns all currently paired devices eligible as parents (for pairing/settings dropdowns).
+   */
+  getAvailableParentOptions(excludeId = null) {
+    return this.hierarchyEngine.getSnapshot()
+      .filter((node) => node.id !== excludeId)
+      .map((node) => ({
+        id: node.id,
+        name: node.name,
+        type: node.type,
+        entityId: node.entityId,
+      }));
+  }
+
+  getStatus() {
+    const pairedIds = this.getPairedEntityIds();
+    const discovered = this.entityRegistry.getAll().map((entity) => ({
+      ...entity,
+      paired: pairedIds.has(entity.id),
+    }));
+
+    return {
+      config: {
+        topicPrefix: this._topicPrefix,
+        subscriptionTopic: buildSubscriptionTopic(this._topicPrefix),
+        autoSyncEnabled: this._autoSyncEnabled,
+      },
+      mqtt: this.mqttBridge ? this.mqttBridge.getStatus() : null,
+      devices: this.hierarchyEngine.getSnapshot(),
+      discoveredEntities: discovered,
+      logs: this._logs.slice(0, 50),
+    };
+  }
+
+  async updateConfig({ topicPrefix, autoSyncEnabled }) {
+    const nextPrefix = normalizeTopicPrefix(topicPrefix);
+    const nextAutoSync = Boolean(autoSyncEnabled);
+    const prefixChanged = nextPrefix !== this._topicPrefix;
+
+    this._topicPrefix = nextPrefix;
+    this._autoSyncEnabled = nextAutoSync;
+
+    this.homey.settings.set(SETTINGS_KEYS.TOPIC_PREFIX, this._topicPrefix);
+    this.homey.settings.set(SETTINGS_KEYS.AUTO_SYNC, this._autoSyncEnabled);
+
+    this.addLog('info', `Updated configuration (prefix: "${this._topicPrefix}", auto-sync: ${this._autoSyncEnabled})`);
+
+    if (prefixChanged && this.mqttBridge) {
+      await this.mqttBridge.setSubscriptionTopic(buildSubscriptionTopic(this._topicPrefix));
+    }
+
+    this._emitRealtimeState();
+    return this.getStatus();
+  }
+
+  async reconnectMqtt() {
+    if (!this.mqttBridge) {
+      return this.getStatus();
+    }
+    this.addLog('info', 'Manual MQTT reconnect / resubscribe requested');
+    await this.mqttBridge.resubscribeAll();
+    this._emitRealtimeState();
+    return this.getStatus();
+  }
+
+  async updateHierarchyFromSettings({ childId, parentId }) {
+    const result = await this.validateAndSetParent(childId, parentId || null);
+
+    // Keep Homey device settings synchronized with the App Settings dropdown
+    const childDevice = this._devices.get(childId);
+    if (childDevice && typeof childDevice.setSettings === 'function') {
+      try {
+        await childDevice.setSettings({
+          parent_device_id: result.newParentId || '',
+        });
+      } catch (err) {
+        this.addLog('warn', `Hierarchy updated, but could not sync device settings for "${childId}": ${err.message}`);
+      }
+    }
+
+    this.addLog(
+      'info',
+      result.newParentId
+        ? `Linked child "${childId}" to parent "${result.newParentId}"`
+        : `Detached child "${childId}" from parent`,
+    );
+
+    return this.getStatus();
+  }
+
+  clearLogs() {
+    this._logs = [];
+    this._emitRealtimeState();
+    return { ok: true };
+  }
+
+  removeDiscoveredEntity(entityId) {
+    const removed = this.entityRegistry.remove(entityId);
+    if (removed) {
+      this._flushEntityCache();
+      this.addLog('info', `Removed cached entity "${entityId}" from discovered list`);
+      this._emitRealtimeState();
+    }
+    return { ok: removed };
+  }
+}
+
+module.exports = MqttPowerApp;

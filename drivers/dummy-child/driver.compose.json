@@ -1,0 +1,75 @@
+{
+  "name": {
+    "en": "Dummy Energy Child",
+    "nl": "Dummy Energiekind"
+  },
+  "class": "sensor",
+  "capabilities": [
+    "meter_power",
+    "meter_power.exported",
+    "measure_power"
+  ],
+  "capabilitiesOptions": {
+    "meter_power": {
+      "title": {
+        "en": "Energy",
+        "nl": "Energie"
+      }
+    },
+    "meter_power.exported": {
+      "title": {
+        "en": "Exported energy",
+        "nl": "Teruggeleverde energie"
+      },
+      "uiComponent": null
+    }
+  },
+  "energy": {
+    "cumulative": true,
+    "cumulativeImportedCapability": "meter_power",
+    "cumulativeExportedCapability": "meter_power.exported"
+  },
+  "images": {
+    "small": "{{driverAssetsPath}}/images/small.png",
+    "large": "{{driverAssetsPath}}/images/large.png",
+    "xlarge": "{{driverAssetsPath}}/images/xlarge.png"
+  },
+  "pair": [
+    {
+      "id": "configure"
+    }
+  ],
+  "settings": [
+    {
+      "type": "group",
+      "label": {
+        "en": "Parent / Child Energy Deduction",
+        "nl": "Ouder / Kind-verrekening"
+      },
+      "children": [
+        {
+          "id": "parent_device_id",
+          "type": "text",
+          "label": {
+            "en": "Parent device (ID, entity_id, or name)",
+            "nl": "Ouder-apparaat (ID, entity_id of naam)"
+          },
+          "value": "",
+          "hint": {
+            "en": "Enter a parent sensor's entity_id or exact device name (or select it via a dropdown in App Settings). Values set via Flows on this Dummy Child are immediately subtracted from the linked parent.",
+            "nl": "Vul het entity_id of de exacte apparaatnaam van een ouder-sensor in (of kies via het keuzemenu in App-instellingen). Waarden ingesteld via Flows op dit Dummy Kind worden direct van de gekoppelde ouder afgetrokken."
+          }
+        },
+        {
+          "id": "include_power_subtraction",
+          "type": "checkbox",
+          "label": {
+            "en": "Also subtract power (W) from parent",
+            "nl": "Trek ook vermogen (W) af van ouder"
+          },
+          "value": true
+        }
+      ]
+    }
+  ]
+}

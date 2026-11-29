@@ -1,0 +1,34 @@
+{
+  "title": {
+    "en": "Add energy (kWh)",
+    "nl": "Tel energie (kWh) op"
+  },
+  "titleFormatted": {
+    "en": "Add [[delta_kwh]] kWh to energy",
+    "nl": "Tel [[delta_kwh]] kWh op bij energie"
+  },
+  "hint": {
+    "en": "Adds (or subtracts with a negative value) kWh to this Dummy Child (minimum 0) and recalculates its linked parent device.",
+    "nl": "Telt kWh op bij dit Dummy Kind (of trekt af bij een negatieve waarde, minimaal 0) en herberekent direct het gekoppelde ouder-apparaat."
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=dummy-child"
+    },
+    {
+      "type": "number",
+      "name": "delta_kwh",
+      "title": {
+        "en": "Delta energy (kWh)",
+        "nl": "Verschil energie (kWh)"
+      },
+      "step": 0.01,
+      "placeholder": {
+        "en": "0.5",
+        "nl": "0.5"
+      }
+    }
+  ]
+}

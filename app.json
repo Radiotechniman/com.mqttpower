@@ -1,0 +1,376 @@
+{
+  "_comment": "This file is generated. Please edit .homeycompose/app.json instead.",
+  "id": "com.mqttpower.rtm",
+  "version": "1.0.0",
+  "compatibility": ">=12.4.0",
+  "sdk": 3,
+  "platforms": [
+    "local"
+  ],
+  "name": {
+    "en": "MQTT Power & Energy",
+    "nl": "MQTT Power & Energy"
+  },
+  "description": {
+    "en": "Import Home Assistant energy (kWh) and power (W) sensors via MQTT with parent/child deduction and Flow-driven dummy children.",
+    "nl": "Importeer Home Assistant energie- (kWh) en vermogenssensoren (W) via MQTT met ouder/kind-aftrek en dummy-kinderen via Flows."
+  },
+  "category": [
+    "energy",
+    "tools"
+  ],
+  "brandColor": "#0E7490",
+  "permissions": [
+    "homey:app:nl.scanno.mqtt"
+  ],
+  "images": {
+    "small": "/assets/images/small.png",
+    "large": "/assets/images/large.png",
+    "xlarge": "/assets/images/xlarge.png"
+  },
+  "author": {
+    "name": "radiotechniman"
+  },
+  "source": "https://github.com/Radiotechniman/com.mqttpower",
+  "bugs": {
+    "url": "https://github.com/Radiotechniman/com.mqttpower/issues"
+  },
+  "api": {
+    "getStatus": {
+      "method": "GET",
+      "path": "/status"
+    },
+    "updateConfig": {
+      "method": "PUT",
+      "path": "/config"
+    },
+    "reconnectMqtt": {
+      "method": "POST",
+      "path": "/reconnect"
+    },
+    "updateHierarchy": {
+      "method": "PUT",
+      "path": "/hierarchy"
+    },
+    "clearLogs": {
+      "method": "DELETE",
+      "path": "/logs"
+    },
+    "removeDiscoveredEntity": {
+      "method": "DELETE",
+      "path": "/entities/:entityId"
+    }
+  },
+  "flow": {
+    "actions": [
+      {
+        "title": {
+          "en": "Add energy (kWh)",
+          "nl": "Tel energie (kWh) op"
+        },
+        "titleFormatted": {
+          "en": "Add [[delta_kwh]] kWh to energy",
+          "nl": "Tel [[delta_kwh]] kWh op bij energie"
+        },
+        "hint": {
+          "en": "Adds (or subtracts with a negative value) kWh to this Dummy Child (minimum 0) and recalculates its linked parent device.",
+          "nl": "Telt kWh op bij dit Dummy Kind (of trekt af bij een negatieve waarde, minimaal 0) en herberekent direct het gekoppelde ouder-apparaat."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=dummy-child"
+          },
+          {
+            "type": "number",
+            "name": "delta_kwh",
+            "title": {
+              "en": "Delta energy (kWh)",
+              "nl": "Verschil energie (kWh)"
+            },
+            "step": 0.01,
+            "placeholder": {
+              "en": "0.5",
+              "nl": "0.5"
+            }
+          }
+        ],
+        "id": "dummy_add_energy"
+      },
+      {
+        "title": {
+          "en": "Set energy (kWh)",
+          "nl": "Stel energie (kWh) in"
+        },
+        "titleFormatted": {
+          "en": "Set energy to [[kwh]] kWh",
+          "nl": "Stel energie in op [[kwh]] kWh"
+        },
+        "hint": {
+          "en": "Sets the cumulative energy value (kWh) of this Dummy Child and recalculates its linked parent device.",
+          "nl": "Stelt de cumulatieve energiewaarde (kWh) van dit Dummy Kind in en herberekent direct het gekoppelde ouder-apparaat."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=dummy-child"
+          },
+          {
+            "type": "number",
+            "name": "kwh",
+            "title": {
+              "en": "Energy (kWh)",
+              "nl": "Energie (kWh)"
+            },
+            "min": 0,
+            "step": 0.01,
+            "placeholder": {
+              "en": "12.5",
+              "nl": "12.5"
+            }
+          }
+        ],
+        "id": "dummy_set_energy"
+      },
+      {
+        "title": {
+          "en": "Set power (W)",
+          "nl": "Stel vermogen (W) in"
+        },
+        "titleFormatted": {
+          "en": "Set power to [[watts]] W",
+          "nl": "Stel vermogen in op [[watts]] W"
+        },
+        "hint": {
+          "en": "Sets the current power usage (W) of this Dummy Child and recalculates its linked parent device.",
+          "nl": "Stelt het huidige vermogen (W) van dit Dummy Kind in en herberekent direct het gekoppelde ouder-apparaat."
+        },
+        "args": [
+          {
+            "type": "device",
+            "name": "device",
+            "filter": "driver_id=dummy-child"
+          },
+          {
+            "type": "number",
+            "name": "watts",
+            "title": {
+              "en": "Power (W)",
+              "nl": "Vermogen (W)"
+            },
+            "min": 0,
+            "step": 0.1,
+            "placeholder": {
+              "en": "25",
+              "nl": "25"
+            }
+          }
+        ],
+        "id": "dummy_set_power"
+      }
+    ]
+  },
+  "drivers": [
+    {
+      "name": {
+        "en": "Dummy Energy Child",
+        "nl": "Dummy Energiekind"
+      },
+      "class": "sensor",
+      "capabilities": [
+        "meter_power",
+        "meter_power.exported",
+        "measure_power"
+      ],
+      "capabilitiesOptions": {
+        "meter_power": {
+          "title": {
+            "en": "Energy",
+            "nl": "Energie"
+          }
+        },
+        "meter_power.exported": {
+          "title": {
+            "en": "Exported energy",
+            "nl": "Teruggeleverde energie"
+          },
+          "uiComponent": null
+        }
+      },
+      "energy": {
+        "cumulative": true,
+        "cumulativeImportedCapability": "meter_power",
+        "cumulativeExportedCapability": "meter_power.exported"
+      },
+      "images": {
+        "small": "/drivers/dummy-child/assets/images/small.png",
+        "large": "/drivers/dummy-child/assets/images/large.png",
+        "xlarge": "/drivers/dummy-child/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "configure"
+        }
+      ],
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "Parent / Child Energy Deduction",
+            "nl": "Ouder / Kind-verrekening"
+          },
+          "children": [
+            {
+              "id": "parent_device_id",
+              "type": "text",
+              "label": {
+                "en": "Parent device (ID, entity_id, or name)",
+                "nl": "Ouder-apparaat (ID, entity_id of naam)"
+              },
+              "value": "",
+              "hint": {
+                "en": "Enter a parent sensor's entity_id or exact device name (or select it via a dropdown in App Settings). Values set via Flows on this Dummy Child are immediately subtracted from the linked parent.",
+                "nl": "Vul het entity_id of de exacte apparaatnaam van een ouder-sensor in (of kies via het keuzemenu in App-instellingen). Waarden ingesteld via Flows op dit Dummy Kind worden direct van de gekoppelde ouder afgetrokken."
+              }
+            },
+            {
+              "id": "include_power_subtraction",
+              "type": "checkbox",
+              "label": {
+                "en": "Also subtract power (W) from parent",
+                "nl": "Trek ook vermogen (W) af van ouder"
+              },
+              "value": true
+            }
+          ]
+        }
+      ],
+      "id": "dummy-child"
+    },
+    {
+      "name": {
+        "en": "MQTT Energy Sensor",
+        "nl": "MQTT Energiesensor"
+      },
+      "class": "sensor",
+      "capabilities": [
+        "meter_power",
+        "meter_power.exported",
+        "measure_power"
+      ],
+      "capabilitiesOptions": {
+        "meter_power": {
+          "title": {
+            "en": "Energy",
+            "nl": "Energie"
+          }
+        },
+        "meter_power.exported": {
+          "title": {
+            "en": "Exported energy",
+            "nl": "Teruggeleverde energie"
+          },
+          "uiComponent": null
+        }
+      },
+      "energy": {
+        "cumulative": true,
+        "cumulativeImportedCapability": "meter_power",
+        "cumulativeExportedCapability": "meter_power.exported"
+      },
+      "images": {
+        "small": "/drivers/energy-sensor/assets/images/small.png",
+        "large": "/drivers/energy-sensor/assets/images/large.png",
+        "xlarge": "/drivers/energy-sensor/assets/images/xlarge.png"
+      },
+      "pair": [
+        {
+          "id": "list_devices",
+          "template": "list_devices",
+          "options": {
+            "singular": false
+          },
+          "navigation": {
+            "next": "add_devices"
+          }
+        },
+        {
+          "id": "add_devices",
+          "template": "add_devices"
+        }
+      ],
+      "settings": [
+        {
+          "type": "group",
+          "label": {
+            "en": "Home Assistant MQTT Source",
+            "nl": "Home Assistant MQTT-bron"
+          },
+          "children": [
+            {
+              "id": "entity_id",
+              "type": "label",
+              "label": {
+                "en": "Entity ID",
+                "nl": "Entity ID"
+              },
+              "value": ""
+            },
+            {
+              "id": "mqtt_topic",
+              "type": "label",
+              "label": {
+                "en": "MQTT Topic",
+                "nl": "MQTT-topic"
+              },
+              "value": ""
+            },
+            {
+              "id": "area",
+              "type": "label",
+              "label": {
+                "en": "Home Assistant Area",
+                "nl": "Home Assistant-ruimte"
+              },
+              "value": ""
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "label": {
+            "en": "Parent / Child Energy Deduction",
+            "nl": "Ouder / Kind-verrekening"
+          },
+          "children": [
+            {
+              "id": "parent_device_id",
+              "type": "text",
+              "label": {
+                "en": "Parent device (ID, entity_id, or name)",
+                "nl": "Ouder-apparaat (ID, entity_id of naam)"
+              },
+              "value": "",
+              "hint": {
+                "en": "Leave empty if this is a root sensor. Enter a parent sensor's entity_id or exact device name (or select it via a dropdown in App Settings) to subtract this sensor's usage from the parent.",
+                "nl": "Laat leeg voor een hoofdsensor. Vul het entity_id of de exacte apparaatnaam van een ouder-sensor in (of kies via het keuzemenu in App-instellingen) om dit verbruik van de ouder af te trekken."
+              }
+            },
+            {
+              "id": "include_power_subtraction",
+              "type": "checkbox",
+              "label": {
+                "en": "Also subtract live power (W) from parent",
+                "nl": "Trek ook actueel vermogen (W) af van ouder"
+              },
+              "value": true
+            }
+          ]
+        }
+      ],
+      "id": "energy-sensor"
+    }
+  ]
+}

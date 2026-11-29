@@ -1,0 +1,35 @@
+{
+  "title": {
+    "en": "Set power (W)",
+    "nl": "Stel vermogen (W) in"
+  },
+  "titleFormatted": {
+    "en": "Set power to [[watts]] W",
+    "nl": "Stel vermogen in op [[watts]] W"
+  },
+  "hint": {
+    "en": "Sets the current power usage (W) of this Dummy Child and recalculates its linked parent device.",
+    "nl": "Stelt het huidige vermogen (W) van dit Dummy Kind in en herberekent direct het gekoppelde ouder-apparaat."
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=dummy-child"
+    },
+    {
+      "type": "number",
+      "name": "watts",
+      "title": {
+        "en": "Power (W)",
+        "nl": "Vermogen (W)"
+      },
+      "min": 0,
+      "step": 0.1,
+      "placeholder": {
+        "en": "25",
+        "nl": "25"
+      }
+    }
+  ]
+}

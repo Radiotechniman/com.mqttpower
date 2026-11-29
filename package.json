@@ -1,0 +1,24 @@
+{
+  "name": "com.mqttpower.rtm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Homey SDK v3 app that converts Home Assistant energy and power sensors via MQTT into Homey Energy devices with parent/child deduction and Flow-driven dummy children.",
+  "main": "app.js",
+  "homepage": "https://github.com/Radiotechniman/com.mqttpower#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Radiotechniman/com.mqttpower.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Radiotechniman/com.mqttpower/issues"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "validate": "homey app validate --level=publish",
+    "validate:debug": "homey app validate --level=debug",
+    "build": "homey app build"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

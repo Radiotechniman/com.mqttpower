@@ -1,0 +1,201 @@
+# =============================================================================
+# Home Assistant Package: Energy & Power Sensors -> MQTT voor Homey
+# Bestand: config/packages/ha_energy_to_mqtt.yaml
+# =============================================================================
+#
+# INSTALLATIE (aanbevolen via Home Assistant Packages):
+# 1. Voeg in `configuration.yaml` toe onder `homeassistant:`:
+#
+#    homeassistant:
+#      packages: !include_dir_named packages
+#
+# 2. Plaats dit bestand in `/config/packages/ha_energy_to_mqtt.yaml`.
+# 3. Controleer je configuratie via Ontwikkelhulpmiddelen -> YAML -> Controleer
+#    en herlaad Scripts & Automatiseringen (of herstart Home Assistant).
+#
+# VEREISTEN:
+# - De officiële Home Assistant MQTT-integratie is geconfigureerd en verbonden
+#   met dezelfde MQTT-broker als de Homey MQTT Client app (`nl.scanno.mqtt`).
+# - Home Assistant 2024.8+ (voor `action: mqtt.publish`; gebruik in oudere
+#   versies `service: mqtt.publish`).
+#
+# FILTERKEUZES (pas aan in `script.publish_all_homey_energy_sensors` hieronder):
+# - Optie A (AANBEVOLEN - Label opt-in):
+#     Maak in Home Assistant een label `homey_energy` aan (Instellingen -> Labels)
+#     en ken dit label toe aan de energie-sensoren (kWh) die je naar Homey wilt
+#     sturen. Zet `use_label_filter: true`.
+# - Optie B (Automatisch alle kWh-sensoren + uitsluitingslijst):
+#     Zet `use_label_filter: false`. Alle sensoren met `device_class: energy`
+#     of `unit_of_measurement: kWh` worden gepubliceerd, behalve entiteiten in
+#     `exclude_entities`.
+# =============================================================================
+
+script:
+  publish_single_homey_energy_sensor:
+    alias: "Homey MQTT: Publiceer één energiesensor"
+    description: >-
+      Publiceert de huidige kWh-waarde, bijbehorend vermogen (W, indien aanwezig
+      op hetzelfde HA-apparaat), naam en ruimte als retained JSON-bericht.
+    mode: parallel
+    max: 50
+    fields:
+      entity_id:
+        description: "De Home Assistant energy entity_id (bijv. sensor.stekkerblok_kwh)"
+        example: "sensor.stekkerblok_kwh"
+      topic_prefix:
+        description: "MQTT topic-prefix (moet overeenkomen met de Homey app-instelling)"
+        default: "homey_ha_energy/"
+    variables:
+      prefix: >-
+        {% set p = (topic_prefix | default('homey_ha_energy/')) | trim %}
+        {{ p if p.endswith('/') else p ~ '/' }}
+      raw_kwh: "{{ states(entity_id) }}"
+      kwh_valid: "{{ raw_kwh | is_number }}"
+      entity_slug: "{{ entity_id | slugify }}"
+      friendly_name: "{{ state_attr(entity_id, 'friendly_name') or entity_id }}"
+      area: "{{ area_name(entity_id) }}"
+      unit: "{{ state_attr(entity_id, 'unit_of_measurement') or 'kWh' }}"
+      updated_at: >-
+        {% set st = states[entity_id] %}
+        {{ st.last_updated.isoformat() if st is not none else now().isoformat() }}
+      # Zoek automatisch een gekoppelde vermogenssensor (W) op hetzelfde HA-apparaat
+      power_entity: >-
+        {% set dev_id = device_id(entity_id) %}
+        {% if dev_id %}
+          {% set candidates = device_entities(dev_id)
+            | select('match', '^sensor\\.')
+            | list %}
+          {% set power_sensors = namespace(found=none) %}
+          {% for c in candidates %}
+            {% if power_sensors.found is none
+                  and (state_attr(c, 'device_class') == 'power'
+                       or state_attr(c, 'unit_of_measurement') == 'W')
+                  and states(c) | is_number %}
+              {% set power_sensors.found = c %}
+            {% endif %}
+          {% endfor %}
+          {{ power_sensors.found or '' }}
+        {% else %}
+          {{ '' }}
+        {% endif %}
+      watts_value: >-
+        {% if power_entity and states(power_entity) | is_number %}
+          {{ states(power_entity) | float | round(2) }}
+        {% else %}
+          {{ none }}
+        {% endif %}
+    sequence:
+      - condition: template
+        value_template: "{{ kwh_valid }}"
+      - action: mqtt.publish
+        data:
+          topic: "{{ prefix }}{{ entity_slug }}/state"
+          qos: 0
+          retain: true
+          payload: >-
+            {% set data = {
+              'id': entity_id,
+              'name': friendly_name,
+              'kwh': (raw_kwh | float | round(4)),
+              'unit': unit,
+              'updated_at': updated_at
+            } %}
+            {% if area %}
+              {% set data = dict(data, area=area) %}
+            {% endif %}
+            {% if watts_value is not none %}
+              {% set data = dict(data, watts=(watts_value | float | round(2))) %}
+            {% endif %}
+            {{ data | to_json }}
+
+  publish_all_homey_energy_sensors:
+    alias: "Homey MQTT: Publiceer alle geselecteerde energiesensoren"
+    description: >-
+      Loopt over alle geselecteerde kWh-sensoren en publiceert ze als retained
+      JSON-berichten naar het Homey MQTT topic.
+    mode: single
+    variables:
+      # --- CONFIGURATIE ------------------------------------------------------
+      topic_prefix: "homey_ha_energy/"
+      # Zet op `true` om alleen sensoren met label `homey_energy` te sturen,
+      # of op `false` om alle kWh-sensoren te sturen (minus `exclude_entities`).
+      use_label_filter: false
+      label_name: "homey_energy"
+      # Entiteiten die nooit naar Homey gepubliceerd mogen worden:
+      exclude_entities:
+        - sensor.example_ignore_me_kwh
+      # -----------------------------------------------------------------------
+      target_entities: >-
+        {% set ns = namespace(items=[]) %}
+        {% if use_label_filter %}
+          {% set pool = label_entities(label_name) %}
+        {% else %}
+          {% set pool = states.sensor
+            | selectattr('attributes.unit_of_measurement', 'defined')
+            | selectattr('attributes.unit_of_measurement', 'in', ['kWh', 'kwh'])
+            | map(attribute='entity_id')
+            | list %}
+          {% set energy_class_pool = states.sensor
+            | selectattr('attributes.device_class', 'defined')
+            | selectattr('attributes.device_class', 'eq', 'energy')
+            | map(attribute='entity_id')
+            | list %}
+          {% set pool = (pool + energy_class_pool) | unique | list %}
+        {% endif %}
+        {% for e in pool %}
+          {% set uom = state_attr(e, 'unit_of_measurement') %}
+          {% if e not in exclude_entities
+                and states(e) | is_number
+                and (uom is none or (uom | lower) == 'kwh') %}
+            {% set ns.items = ns.items + [e] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.items }}
+    sequence:
+      - repeat:
+          for_each: "{{ target_entities }}"
+          sequence:
+            - action: script.publish_single_homey_energy_sensor
+              data:
+                entity_id: "{{ repeat.item }}"
+                topic_prefix: "{{ topic_prefix }}"
+
+automation:
+  - id: homey_ha_energy_mqtt_periodic_sync
+    alias: "Homey MQTT: Synchroniseer energiesensoren (start + interval)"
+    description: >-
+      Publiceert alle geselecteerde energie- en vermogenssensoren bij het
+      opstarten van Home Assistant en periodiek elke 5 minuten (retain: true).
+    mode: single
+    triggers:
+      # 1) Direct na het opstarten van Home Assistant
+      - trigger: homeassistant
+        event: start
+      # 2) Periodieke volledige synchronisatie (pas "/5" aan naar bijv. "/1" of "/15")
+      - trigger: time_pattern
+        minutes: "/5"
+    actions:
+      - action: script.publish_all_homey_energy_sensors
+
+  # ---------------------------------------------------------------------------
+  # OPTIONEEL: Directe update bij wijziging van specifieke belangrijke sensoren
+  # Haal het commentaar weg en vul je eigen kWh- of W-sensoren in voor
+  # vrijwel realtime updates (bijv. stekkerblokken en gekoppelde kinderen).
+  # ---------------------------------------------------------------------------
+  # - id: homey_ha_energy_mqtt_realtime_sync
+  #   alias: "Homey MQTT: Realtime update geselecteerde energiesensoren"
+  #   mode: parallel
+  #   max: 25
+  #   triggers:
+  #     - trigger: state
+  #       entity_id:
+  #         - sensor.stekkerblok_woonkamer_kwh
+  #         - sensor.tv_stekker_kwh
+  #   conditions:
+  #     - condition: template
+  #       value_template: "{{ trigger.to_state is not none and trigger.to_state.state | is_number }}"
+  #   actions:
+  #     - action: script.publish_single_homey_energy_sensor
+  #       data:
+  #         entity_id: "{{ trigger.entity_id }}"
+  #         topic_prefix: "homey_ha_energy/"

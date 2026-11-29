@@ -1,0 +1,35 @@
+{
+  "title": {
+    "en": "Set energy (kWh)",
+    "nl": "Stel energie (kWh) in"
+  },
+  "titleFormatted": {
+    "en": "Set energy to [[kwh]] kWh",
+    "nl": "Stel energie in op [[kwh]] kWh"
+  },
+  "hint": {
+    "en": "Sets the cumulative energy value (kWh) of this Dummy Child and recalculates its linked parent device.",
+    "nl": "Stelt de cumulatieve energiewaarde (kWh) van dit Dummy Kind in en herberekent direct het gekoppelde ouder-apparaat."
+  },
+  "args": [
+    {
+      "type": "device",
+      "name": "device",
+      "filter": "driver_id=dummy-child"
+    },
+    {
+      "type": "number",
+      "name": "kwh",
+      "title": {
+        "en": "Energy (kWh)",
+        "nl": "Energie (kWh)"
+      },
+      "min": 0,
+      "step": 0.01,
+      "placeholder": {
+        "en": "12.5",
+        "nl": "12.5"
+      }
+    }
+  ]
+}

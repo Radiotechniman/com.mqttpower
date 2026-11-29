@@ -1,0 +1,188 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dummy Energy Child</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 16px;
+      color: #1e293b;
+      background: #f8fafc;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    }
+    h2 {
+      margin: 0 0 14px 0;
+      font-size: 18px;
+      color: #0f172a;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #334155;
+    }
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #ffffff;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #0e7490;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .hint {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 4px;
+    }
+    .error {
+      color: #b91c1c;
+      font-size: 13px;
+      margin-bottom: 10px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 id="heading">Add Dummy Energy Child</h2>
+    <div id="errorBox" class="error"></div>
+
+    <div class="field">
+      <label for="deviceName" id="nameLabel">Device name</label>
+      <input id="deviceName" type="text" placeholder="e.g. Soundbar (Dummy)" />
+    </div>
+
+    <div class="field">
+      <label for="parentSelect" id="parentLabel">Parent device (optional)</label>
+      <select id="parentSelect">
+        <option value="">— None (root device) —</option>
+      </select>
+      <div class="hint">Values set via Homey Flows will be subtracted from this parent device.</div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="initialKwh" id="initialKwhLabel">Initial energy (kWh)</label>
+        <input id="initialKwh" type="number" step="0.01" min="0" value="0" />
+      </div>
+      <div class="field">
+        <label for="initialWatts" id="initialWattsLabel">Initial power (W)</label>
+        <input id="initialWatts" type="number" step="0.1" min="0" value="0" />
+      </div>
+    </div>
+
+    <button id="createBtn" class="btn" type="button">Create Dummy Child</button>
+  </div>
+
+  <script>
+    (function () {
+      const heading = document.getElementById('heading');
+      const nameLabel = document.getElementById('nameLabel');
+      const parentLabel = document.getElementById('parentLabel');
+      const initialKwhLabel = document.getElementById('initialKwhLabel');
+      const initialWattsLabel = document.getElementById('initialWattsLabel');
+      const createBtn = document.getElementById('createBtn');
+      const errorBox = document.getElementById('errorBox');
+      const parentSelect = document.getElementById('parentSelect');
+
+      function t(key, fallback) {
+        try {
+          const translated = Homey.__(key);
+          return translated && translated !== key ? translated : fallback;
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      heading.textContent = t('pair.dummy.title', 'Add Dummy Energy Child');
+      nameLabel.textContent = t('pair.dummy.nameLabel', 'Device name');
+      parentLabel.textContent = t('pair.dummy.parentLabel', 'Parent device (optional)');
+      initialKwhLabel.textContent = t('pair.dummy.initialKwhLabel', 'Initial energy (kWh)');
+      initialWattsLabel.textContent = t('pair.dummy.initialWattsLabel', 'Initial power (W)');
+      createBtn.textContent = t('pair.dummy.createButton', 'Create Dummy Child');
+      parentSelect.options[0].textContent = t('settings.noParent', '— None (root device) —');
+
+      Homey.setTitle(t('pair.dummy.title', 'Add Dummy Energy Child'));
+
+      Homey.emit('get_parents', null)
+        .then(function (parents) {
+          if (!Array.isArray(parents)) return;
+          parents.forEach(function (parent) {
+            const opt = document.createElement('option');
+            opt.value = parent.id;
+            opt.textContent = parent.entityId
+              ? parent.name + ' (' + parent.entityId + ')'
+              : parent.name;
+            parentSelect.appendChild(opt);
+          });
+        })
+        .catch(function (err) {
+          errorBox.textContent = err.message || String(err);
+          errorBox.style.display = 'block';
+        });
+
+      createBtn.addEventListener('click', function () {
+        errorBox.style.display = 'none';
+        const name = document.getElementById('deviceName').value.trim();
+        if (!name) {
+          errorBox.textContent = 'Please enter a device name.';
+          errorBox.style.display = 'block';
+          return;
+        }
+
+        createBtn.disabled = true;
+        Homey.emit('create_dummy', {
+          name: name,
+          parentDeviceId: parentSelect.value,
+          initialKwh: document.getElementById('initialKwh').value,
+          initialWatts: document.getElementById('initialWatts').value,
+        })
+          .then(function (device) {
+            return Homey.createDevice(device);
+          })
+          .then(function () {
+            Homey.done();
+          })
+          .catch(function (err) {
+            createBtn.disabled = false;
+            errorBox.textContent = err.message || String(err);
+            errorBox.style.display = 'block';
+          });
+      });
+    })();
+  </script>
+</body>
+</html>

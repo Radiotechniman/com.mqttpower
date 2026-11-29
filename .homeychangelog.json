@@ -1,0 +1,6 @@
+{
+  "1.0.0": {
+    "en": "Initial release with Home Assistant MQTT energy/power sensor discovery via nl.scanno.mqtt, parent/child energy deduction, and Flow-controllable Dummy Child devices.",
+    "nl": "Eerste release met Home Assistant MQTT energie-/vermogenssensoren via nl.scanno.mqtt, ouder/kind-verrekening en via Flows aanstuurbare Dummy Kind-apparaten."
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "name": {
+    "en": "MQTT Energy Sensor",
+    "nl": "MQTT Energiesensor"
+  },
+  "class": "sensor",
+  "capabilities": [
+    "meter_power",
+    "meter_power.exported",
+    "measure_power"
+  ],
+  "capabilitiesOptions": {
+    "meter_power": {
+      "title": {
+        "en": "Energy",
+        "nl": "Energie"
+      }
+    },
+    "meter_power.exported": {
+      "title": {
+        "en": "Exported energy",
+        "nl": "Teruggeleverde energie"
+      },
+      "uiComponent": null
+    }
+  },
+  "energy": {
+    "cumulative": true,
+    "cumulativeImportedCapability": "meter_power",
+    "cumulativeExportedCapability": "meter_power.exported"
+  },
+  "images": {
+    "small": "{{driverAssetsPath}}/images/small.png",
+    "large": "{{driverAssetsPath}}/images/large.png",
+    "xlarge": "{{driverAssetsPath}}/images/xlarge.png"
+  },
+  "pair": [
+    {
+      "id": "list_devices",
+      "template": "list_devices",
+      "options": {
+        "singular": false
+      },
+      "navigation": {
+        "next": "add_devices"
+      }
+    },
+    {
+      "id": "add_devices",
+      "template": "add_devices"
+    }
+  ],
+  "settings": [
+    {
+      "type": "group",
+      "label": {
+        "en": "Home Assistant MQTT Source",
+        "nl": "Home Assistant MQTT-bron"
+      },
+      "children": [
+        {
+          "id": "entity_id",
+          "type": "label",
+          "label": {
+            "en": "Entity ID",
+            "nl": "Entity ID"
+          },
+          "value": ""
+        },
+        {
+          "id": "mqtt_topic",
+          "type": "label",
+          "label": {
+            "en": "MQTT Topic",
+            "nl": "MQTT-topic"
+          },
+          "value": ""
+        },
+        {
+          "id": "area",
+          "type": "label",
+          "label": {
+            "en": "Home Assistant Area",
+            "nl": "Home Assistant-ruimte"
+          },
+          "value": ""
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "label": {
+        "en": "Parent / Child Energy Deduction",
+        "nl": "Ouder / Kind-verrekening"
+      },
+      "children": [
+        {
+          "id": "parent_device_id",
+          "type": "text",
+          "label": {
+            "en": "Parent device (ID, entity_id, or name)",
+            "nl": "Ouder-apparaat (ID, entity_id of naam)"
+          },
+          "value": "",
+          "hint": {
+            "en": "Leave empty if this is a root sensor. Enter a parent sensor's entity_id or exact device name (or select it via a dropdown in App Settings) to subtract this sensor's usage from the parent.",
+            "nl": "Laat leeg voor een hoofdsensor. Vul het entity_id of de exacte apparaatnaam van een ouder-sensor in (of kies via het keuzemenu in App-instellingen) om dit verbruik van de ouder af te trekken."
+          }
+        },
+        {
+          "id": "include_power_subtraction",
+          "type": "checkbox",
+          "label": {
+            "en": "Also subtract live power (W) from parent",
+            "nl": "Trek ook actueel vermogen (W) af van ouder"
+          },
+          "value": true
+        }
+      ]
+    }
+  ]
+}

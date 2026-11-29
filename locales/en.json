@@ -1,0 +1,32 @@
+{
+  "settings": {
+    "title": "MQTT Power & Energy",
+    "mqttSection": "MQTT Connection (nl.scanno.mqtt)",
+    "statusLabel": "Status",
+    "prefixLabel": "MQTT Topic Prefix",
+    "autoSyncLabel": "Auto-discover & sync incoming entities",
+    "saveConfig": "Save configuration",
+    "reconnect": "Reconnect / Resubscribe",
+    "hierarchySection": "Parent / Child Energy Deduction",
+    "discoveredSection": "Discovered Home Assistant Entities",
+    "logsSection": "Recent Logs & Warnings",
+    "clearLogs": "Clear logs",
+    "noParent": "— None (root device) —"
+  },
+  "errors": {
+    "selfParent": "A device cannot be its own parent.",
+    "circularParent": "Circular parent/child relationship detected.",
+    "unknownParent": "Parent device not found. Use an existing device ID, entity ID, or device name.",
+    "invalidNumber": "Please provide a valid finite number."
+  },
+  "pair": {
+    "dummy": {
+      "title": "Add Dummy Energy Child",
+      "nameLabel": "Device name",
+      "parentLabel": "Parent device (optional)",
+      "initialKwhLabel": "Initial energy (kWh)",
+      "initialWattsLabel": "Initial power (W)",
+      "createButton": "Create Dummy Child"
+    }
+  }
+}

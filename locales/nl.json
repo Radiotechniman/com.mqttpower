@@ -1,0 +1,32 @@
+{
+  "settings": {
+    "title": "MQTT Power & Energy",
+    "mqttSection": "MQTT-verbinding (nl.scanno.mqtt)",
+    "statusLabel": "Status",
+    "prefixLabel": "MQTT Topic-prefix",
+    "autoSyncLabel": "Nieuwe entiteiten automatisch ontdekken & synchroniseren",
+    "saveConfig": "Instellingen opslaan",
+    "reconnect": "Herverbinden / Opnieuw abonneren",
+    "hierarchySection": "Ouder / Kind-verrekening",
+    "discoveredSection": "Ontdekte Home Assistant-entiteiten",
+    "logsSection": "Recente logs & waarschuwingen",
+    "clearLogs": "Logs wissen",
+    "noParent": "— Geen (hoofdapparaat) —"
+  },
+  "errors": {
+    "selfParent": "Een apparaat kan niet zijn eigen ouder zijn.",
+    "circularParent": "Circulaire ouder/kind-koppeling gedetecteerd.",
+    "unknownParent": "Ouder-apparaat niet gevonden. Gebruik een bestaand apparaat-ID, entity_id of apparaatnaam.",
+    "invalidNumber": "Voer een geldig eindig getal in."
+  },
+  "pair": {
+    "dummy": {
+      "title": "Dummy Energiekind toevoegen",
+      "nameLabel": "Apparaatnaam",
+      "parentLabel": "Ouder-apparaat (optioneel)",
+      "initialKwhLabel": "Startenergie (kWh)",
+      "initialWattsLabel": "Startvermogen (W)",
+      "createButton": "Dummy Kind aanmaken"
+    }
+  }
+}

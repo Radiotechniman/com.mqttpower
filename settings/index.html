@@ -1,0 +1,438 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MQTT Power &amp; Energy Settings</title>
+  <script type="text/javascript" src="/homey.js" data-origin="settings"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 14px;
+      color: #0f172a;
+      background: #f1f5f9;
+      font-size: 14px;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    h2 {
+      margin: 0 0 12px 0;
+      font-size: 16px;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-ok { background: #dcfce7; color: #166534; }
+    .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-err { background: #fee2e2; color: #991b1b; }
+    .badge-info { background: #e0f2fe; color: #075985; }
+    .field { margin-bottom: 12px; }
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 13px;
+      margin-bottom: 4px;
+      color: #334155;
+    }
+    input[type="text"], select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #ffffff;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0 14px 0;
+    }
+    .checkbox-row label {
+      margin: 0;
+      font-weight: 500;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: #0e7490; color: #ffffff; }
+    .btn-secondary { background: #e2e8f0; color: #1e293b; }
+    .btn-danger { background: #fee2e2; color: #991b1b; padding: 4px 8px; font-size: 12px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: middle;
+    }
+    th { color: #475569; font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .muted { color: #64748b; font-size: 12px; }
+    .log-list {
+      max-height: 220px;
+      overflow-y: auto;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .log-warn { color: #fde047; }
+    .log-error { color: #fca5a5; }
+    .empty { color: #64748b; font-style: italic; padding: 6px 0; }
+    .table-wrap { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>
+      <span id="mqttSectionTitle">MQTT Connection (nl.scanno.mqtt)</span>
+      <span id="mqttBadge" class="badge badge-warn">Loading...</span>
+    </h2>
+    <div id="mqttDetails" class="muted" style="margin-bottom: 12px;"></div>
+
+    <div class="field">
+      <label for="topicPrefix" id="prefixLabel">MQTT Topic Prefix</label>
+      <input id="topicPrefix" type="text" placeholder="homey_ha_energy/" />
+      <div class="muted">Subscribes to <code>&lt;prefix&gt;#</code> and reads <code>&lt;prefix&gt;&lt;entity_slug&gt;/state</code>.</div>
+    </div>
+
+    <div class="checkbox-row">
+      <input id="autoSync" type="checkbox" checked />
+      <label for="autoSync" id="autoSyncLabel">Auto-discover &amp; sync incoming entities</label>
+    </div>
+
+    <div class="btn-row">
+      <button id="saveConfigBtn" class="btn-primary" type="button">Save configuration</button>
+      <button id="reconnectBtn" class="btn-secondary" type="button">Reconnect / Resubscribe</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="hierarchySectionTitle">Parent / Child Energy Deduction</h2>
+    <div id="hierarchyContainer" class="table-wrap"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="discoveredSectionTitle">Discovered Home Assistant Entities</h2>
+    <div id="discoveredContainer" class="table-wrap"></div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span id="logsSectionTitle">Recent Logs &amp; Warnings</span>
+      <button id="clearLogsBtn" class="btn-secondary" type="button">Clear logs</button>
+    </h2>
+    <div id="logsContainer" class="log-list"></div>
+  </div>
+
+  <script>
+    function onHomeyReady(Homey) {
+      const topicPrefixInput = document.getElementById('topicPrefix');
+      const autoSyncInput = document.getElementById('autoSync');
+      const mqttBadge = document.getElementById('mqttBadge');
+      const mqttDetails = document.getElementById('mqttDetails');
+      const hierarchyContainer = document.getElementById('hierarchyContainer');
+      const discoveredContainer = document.getElementById('discoveredContainer');
+      const logsContainer = document.getElementById('logsContainer');
+
+      function t(key, fallback) {
+        const val = Homey.__(key);
+        return val && val !== key ? val : fallback;
+      }
+
+      document.getElementById('mqttSectionTitle').textContent = t('settings.mqttSection', 'MQTT Connection (nl.scanno.mqtt)');
+      document.getElementById('prefixLabel').textContent = t('settings.prefixLabel', 'MQTT Topic Prefix');
+      document.getElementById('autoSyncLabel').textContent = t('settings.autoSyncLabel', 'Auto-discover & sync incoming entities');
+      document.getElementById('saveConfigBtn').textContent = t('settings.saveConfig', 'Save configuration');
+      document.getElementById('reconnectBtn').textContent = t('settings.reconnect', 'Reconnect / Resubscribe');
+      document.getElementById('hierarchySectionTitle').textContent = t('settings.hierarchySection', 'Parent / Child Energy Deduction');
+      document.getElementById('discoveredSectionTitle').textContent = t('settings.discoveredSection', 'Discovered Home Assistant Entities');
+      document.getElementById('logsSectionTitle').textContent = t('settings.logsSection', 'Recent Logs & Warnings');
+      document.getElementById('clearLogsBtn').textContent = t('settings.clearLogs', 'Clear logs');
+
+      let isEditingPrefix = false;
+      topicPrefixInput.addEventListener('focus', () => { isEditingPrefix = true; });
+      topicPrefixInput.addEventListener('blur', () => { isEditingPrefix = false; });
+
+      function renderStatus(status) {
+        if (!status) return;
+
+        if (!isEditingPrefix && status.config) {
+          topicPrefixInput.value = status.config.topicPrefix || 'homey_ha_energy/';
+          autoSyncInput.checked = Boolean(status.config.autoSyncEnabled);
+        }
+
+        const mqtt = status.mqtt || {};
+        if (mqtt.registered && !mqtt.failedSubscriptions) {
+          mqttBadge.className = 'badge badge-ok';
+          mqttBadge.textContent = 'Connected';
+        } else if (mqtt.installed) {
+          mqttBadge.className = 'badge badge-warn';
+          mqttBadge.textContent = mqtt.failedSubscriptions ? 'Retry pending' : 'Connecting...';
+        } else {
+          mqttBadge.className = 'badge badge-err';
+          mqttBadge.textContent = 'nl.scanno.mqtt not found';
+        }
+
+        const topics = Array.isArray(mqtt.subscribedTopics) ? mqtt.subscribedTopics.join(', ') : '—';
+        mqttDetails.textContent = 'Subscribed: ' + topics + (mqtt.lastError ? ' | Error: ' + mqtt.lastError : '');
+
+        renderHierarchy(status.devices || []);
+        renderDiscovered(status.discoveredEntities || []);
+        renderLogs(status.logs || []);
+      }
+
+      function renderHierarchy(devices) {
+        hierarchyContainer.innerHTML = '';
+        if (!devices.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'No paired devices yet. Add an MQTT Energy Sensor or Dummy Energy Child in Homey Devices.';
+          hierarchyContainer.appendChild(empty);
+          return;
+        }
+
+        const table = document.createElement('table');
+        const thead = document.createElement('thead');
+        thead.innerHTML = '<tr><th>Device</th><th>Parent</th><th>Raw</th><th>Children</th><th>Effective</th></tr>';
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        devices.forEach((dev) => {
+          const tr = document.createElement('tr');
+
+          const tdName = document.createElement('td');
+          const title = document.createElement('div');
+          title.style.fontWeight = '600';
+          title.textContent = dev.name + (dev.type === 'dummy' ? ' (Dummy)' : '');
+          const sub = document.createElement('div');
+          sub.className = 'mono muted';
+          sub.textContent = dev.id;
+          tdName.appendChild(title);
+          tdName.appendChild(sub);
+
+          const tdParent = document.createElement('td');
+          const select = document.createElement('select');
+          const noneOpt = document.createElement('option');
+          noneOpt.value = '';
+          noneOpt.textContent = t('settings.noParent', '— None (root device) —');
+          select.appendChild(noneOpt);
+
+          devices.forEach((candidate) => {
+            if (candidate.id === dev.id) return;
+            const opt = document.createElement('option');
+            opt.value = candidate.id;
+            opt.textContent = candidate.name;
+            if (dev.parentId === candidate.id) {
+              opt.selected = true;
+            }
+            select.appendChild(opt);
+          });
+
+          select.addEventListener('change', () => {
+            Homey.api('PUT', '/hierarchy', { childId: dev.id, parentId: select.value || null }, (err, nextStatus) => {
+              if (err) {
+                Homey.alert(err.message || String(err));
+                refresh();
+              } else {
+                renderStatus(nextStatus);
+              }
+            });
+          });
+          tdParent.appendChild(select);
+
+          const tdRaw = document.createElement('td');
+          tdRaw.textContent = dev.rawKwh + ' kWh' + (dev.rawWatts !== null ? ' / ' + dev.rawWatts + ' W' : '');
+
+          const tdChildren = document.createElement('td');
+          tdChildren.textContent = dev.childIds.length
+            ? '-' + dev.childrenKwhSum + ' kWh' + (dev.rawWatts !== null ? ' / -' + dev.childrenWattsSum + ' W' : '')
+            : '—';
+
+          const tdEff = document.createElement('td');
+          tdEff.textContent = dev.effectiveKwh + ' kWh' + (dev.effectiveWatts !== null ? ' / ' + dev.effectiveWatts + ' W' : '');
+          if (dev.kwhClamped || dev.wattsClamped) {
+            const warn = document.createElement('span');
+            warn.className = 'badge badge-warn';
+            warn.style.marginLeft = '6px';
+            warn.textContent = 'Clamped 0';
+            tdEff.appendChild(warn);
+          }
+
+          tr.appendChild(tdName);
+          tr.appendChild(tdParent);
+          tr.appendChild(tdRaw);
+          tr.appendChild(tdChildren);
+          tr.appendChild(tdEff);
+          tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        hierarchyContainer.appendChild(table);
+      }
+
+      function renderDiscovered(entities) {
+        discoveredContainer.innerHTML = '';
+        if (!entities.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'No MQTT entities received yet. Check your Home Assistant automation and topic prefix.';
+          discoveredContainer.appendChild(empty);
+          return;
+        }
+
+        const table = document.createElement('table');
+        const thead = document.createElement('thead');
+        thead.innerHTML = '<tr><th>Entity</th><th>Area</th><th>Values</th><th>Status</th><th></th></tr>';
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        entities.forEach((entity) => {
+          const tr = document.createElement('tr');
+
+          const tdEntity = document.createElement('td');
+          const nameEl = document.createElement('div');
+          nameEl.style.fontWeight = '600';
+          nameEl.textContent = entity.name;
+          const idEl = document.createElement('div');
+          idEl.className = 'mono muted';
+          idEl.textContent = entity.id;
+          tdEntity.appendChild(nameEl);
+          tdEntity.appendChild(idEl);
+
+          const tdArea = document.createElement('td');
+          tdArea.textContent = entity.area || '—';
+
+          const tdVal = document.createElement('td');
+          tdVal.textContent = entity.kwh + ' kWh' + (entity.watts !== null ? ' / ' + entity.watts + ' W' : '');
+
+          const tdStatus = document.createElement('td');
+          const badge = document.createElement('span');
+          badge.className = entity.paired ? 'badge badge-ok' : 'badge badge-info';
+          badge.textContent = entity.paired ? 'Paired' : 'Ready to pair';
+          tdStatus.appendChild(badge);
+
+          const tdAction = document.createElement('td');
+          if (!entity.paired) {
+            const btn = document.createElement('button');
+            btn.className = 'btn-danger';
+            btn.type = 'button';
+            btn.textContent = 'Remove';
+            btn.addEventListener('click', () => {
+              Homey.api('DELETE', '/entities/' + encodeURIComponent(entity.id), (err) => {
+                if (err) Homey.alert(err.message || String(err));
+                refresh();
+              });
+            });
+            tdAction.appendChild(btn);
+          }
+
+          tr.appendChild(tdEntity);
+          tr.appendChild(tdArea);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdStatus);
+          tr.appendChild(tdAction);
+          tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        discoveredContainer.appendChild(table);
+      }
+
+      function renderLogs(logs) {
+        logsContainer.innerHTML = '';
+        if (!logs.length) {
+          logsContainer.textContent = 'No log entries yet.';
+          return;
+        }
+        logs.forEach((entry) => {
+          const line = document.createElement('div');
+          if (entry.level === 'warn') line.className = 'log-warn';
+          if (entry.level === 'error') line.className = 'log-error';
+          line.textContent = '[' + entry.ts.slice(11, 19) + '] [' + entry.level.toUpperCase() + '] ' + entry.message;
+          logsContainer.appendChild(line);
+        });
+      }
+
+      function refresh() {
+        Homey.api('GET', '/status', (err, status) => {
+          if (err) {
+            Homey.alert(err.message || String(err));
+            return;
+          }
+          renderStatus(status);
+        });
+      }
+
+      document.getElementById('saveConfigBtn').addEventListener('click', () => {
+        Homey.api('PUT', '/config', {
+          topicPrefix: topicPrefixInput.value,
+          autoSyncEnabled: autoSyncInput.checked,
+        }, (err, status) => {
+          if (err) {
+            Homey.alert(err.message || String(err));
+            return;
+          }
+          renderStatus(status);
+        });
+      });
+
+      document.getElementById('reconnectBtn').addEventListener('click', () => {
+        Homey.api('POST', '/reconnect', {}, (err, status) => {
+          if (err) {
+            Homey.alert(err.message || String(err));
+            return;
+          }
+          renderStatus(status);
+        });
+      });
+
+      document.getElementById('clearLogsBtn').addEventListener('click', () => {
+        Homey.api('DELETE', '/logs', (err) => {
+          if (err) Homey.alert(err.message || String(err));
+          refresh();
+        });
+      });
+
+      Homey.on('status_updated', (status) => {
+        renderStatus(status);
+      });
+
+      refresh();
+      Homey.ready();
+    }
+  </script>
+</body>
+</html>
