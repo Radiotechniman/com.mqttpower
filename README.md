@@ -126,13 +126,15 @@ If you prefer not to use Packages, use the pre-split files:
 
 ### Step B — Configure Homey
 
-1. Install and configure the official **MQTT Client** app (`nl.scanno.mqtt`) on your Homey and connect it to your MQTT broker.
-2. Install this app on Homey from the [GitHub repository](https://github.com/Radiotechniman/com.mqttpower) using the Homey CLI:
-   ```bash
-   git clone https://github.com/Radiotechniman/com.mqttpower.git
-   cd com.mqttpower
-   homey app install
-   ```
+1. Install and configure the official **MQTT Client** app ([`nl.scanno.mqtt`](https://homey.app/a/nl.scanno.mqtt/)) from the Homey App Store and connect it to your MQTT broker.
+2. Install **MQTT Power & Energy** on your Homey:
+   - **Option 1 — Homey App Store (recommended):** Search for **MQTT Power & Energy** in the Homey App Store (or open [homey.app/a/com.mqttpower.rtm](https://homey.app/a/com.mqttpower.rtm/)) and install it directly on your Homey.
+   - **Option 2 — Manual install via Homey CLI (developers):**
+     ```bash
+     git clone https://github.com/Radiotechniman/com.mqttpower.git
+     cd com.mqttpower
+     homey app install
+     ```
 3. Open **Apps -> MQTT Power & Energy -> Settings** in the Homey app:
    - Verify the status badge shows **Connected** (`nl.scanno.mqtt`).
    - Verify the **MQTT Topic Prefix** (default `homey_ha_energy/`).
