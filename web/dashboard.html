@@ -571,6 +571,22 @@
         });
       }
 
+      function polarToCartesian(cx, cy, r, angleRad) {
+        return {
+          x: cx + r * Math.cos(angleRad),
+          y: cy + r * Math.sin(angleRad),
+        };
+      }
+
+      function describeArc(cx, cy, r, startAngle, endAngle) {
+        const start = polarToCartesian(cx, cy, r, startAngle);
+        const end = polarToCartesian(cx, cy, r, endAngle);
+        const largeArc = (endAngle - startAngle) > Math.PI ? 1 : 0;
+        return 'M ' + start.x.toFixed(2) + ' ' + start.y.toFixed(2)
+          + ' A ' + r + ' ' + r + ' 0 ' + largeArc + ' 1 '
+          + end.x.toFixed(2) + ' ' + end.y.toFixed(2);
+      }
+
       function renderDonut(entries, totalWatts, zone) {
         const svg = document.getElementById('donutSvg');
         svg.innerHTML = '';
@@ -579,7 +595,6 @@
         const cx = 110;
         const cy = 110;
         const r = 82;
-        const circumference = 2 * Math.PI * r;
 
         // Background track ring
         const track = document.createElementNS(ns, 'circle');
@@ -595,36 +610,45 @@
         const sumWatts = positiveEntries.reduce((acc, e) => acc + e.watts, 0);
 
         if (sumWatts > 0) {
-          let offset = 0;
+          let angle = -Math.PI / 2;
+          const gapRad = positiveEntries.length > 1 ? 0.03 : 0;
+
           positiveEntries.forEach((entry) => {
             const frac = entry.watts / sumWatts;
-            const segLen = Math.max(2, frac * circumference - (positiveEntries.length > 1 ? 2.5 : 0));
+            const sweep = frac * Math.PI * 2;
+            let el;
 
-            const circle = document.createElementNS(ns, 'circle');
-            circle.setAttribute('cx', cx);
-            circle.setAttribute('cy', cy);
-            circle.setAttribute('r', r);
-            circle.setAttribute('fill', 'none');
-            circle.setAttribute('stroke', entry.color);
-            circle.setAttribute('stroke-width', '22');
-            circle.setAttribute('stroke-dasharray', segLen + ' ' + circumference);
-            circle.setAttribute('stroke-dashoffset', String(-offset));
-            circle.setAttribute('transform', 'rotate(-90 110 110)');
-            circle.setAttribute('class', 'donut-slice' + (entry.clickable ? ' clickable' : ''));
+            if (positiveEntries.length === 1 || sweep >= Math.PI * 1.995) {
+              el = document.createElementNS(ns, 'circle');
+              el.setAttribute('cx', cx);
+              el.setAttribute('cy', cy);
+              el.setAttribute('r', r);
+            } else {
+              const startA = angle + gapRad / 2;
+              const endA = Math.max(startA + 0.02, angle + sweep - gapRad / 2);
+              el = document.createElementNS(ns, 'path');
+              el.setAttribute('d', describeArc(cx, cy, r, startA, endA));
+            }
+
+            el.setAttribute('fill', 'none');
+            el.setAttribute('stroke', entry.color);
+            el.setAttribute('stroke-width', '22');
+            el.setAttribute('pointer-events', 'stroke');
+            el.setAttribute('class', 'donut-slice' + (entry.clickable ? ' clickable' : ''));
 
             const titleEl = document.createElementNS(ns, 'title');
             titleEl.textContent = entry.name + ': ' + formatWatts(entry.watts) + ' (' + Math.round(frac * 100) + '%)';
-            circle.appendChild(titleEl);
+            el.appendChild(titleEl);
 
             if (entry.clickable) {
-              circle.addEventListener('click', () => {
+              el.addEventListener('click', () => {
                 currentZoneId = entry.id;
                 render();
               });
             }
 
-            svg.appendChild(circle);
-            offset += frac * circumference;
+            svg.appendChild(el);
+            angle += sweep;
           });
         }
 
