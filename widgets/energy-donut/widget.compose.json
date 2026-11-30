@@ -31,20 +31,13 @@
         "en": "Auto-refresh interval",
         "nl": "Verversingsinterval"
       },
-      "value": "10",
+      "value": "30",
       "values": [
         {
-          "id": "5",
+          "id": "15",
           "title": {
-            "en": "5 seconds",
-            "nl": "5 seconden"
-          }
-        },
-        {
-          "id": "10",
-          "title": {
-            "en": "10 seconds",
-            "nl": "10 seconden"
+            "en": "15 seconds",
+            "nl": "15 seconden"
           }
         },
         {
@@ -59,6 +52,13 @@
           "title": {
             "en": "60 seconds",
             "nl": "60 seconden"
+          }
+        },
+        {
+          "id": "120",
+          "title": {
+            "en": "2 minutes",
+            "nl": "2 minuten"
           }
         }
       ]

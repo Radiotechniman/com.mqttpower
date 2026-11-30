@@ -760,10 +760,12 @@
         renderRows(entries, totalWatts, zone);
       }
 
-      async function fetchSnapshot() {
+      async function fetchSnapshot(force) {
+        if (!force && document.hidden) return;
         const banner = document.getElementById('errorBanner');
         try {
-          const res = await fetch('/api/energy', { cache: 'no-store' });
+          const url = force ? '/api/energy?force=1' : '/api/energy';
+          const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) throw new Error('HTTP ' + res.status);
           snapshot = await res.json();
           banner.style.display = 'none';
@@ -794,10 +796,16 @@
         applyTheme();
       });
 
-      document.getElementById('refreshBtn').addEventListener('click', fetchSnapshot);
+      document.getElementById('refreshBtn').addEventListener('click', () => fetchSnapshot(true));
 
-      fetchSnapshot();
-      setInterval(fetchSnapshot, 5000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          fetchSnapshot(false);
+        }
+      });
+
+      fetchSnapshot(false);
+      setInterval(() => fetchSnapshot(false), 15000);
     })();
   </script>
 </body>

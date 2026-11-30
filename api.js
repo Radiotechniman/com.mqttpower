@@ -30,8 +30,9 @@ module.exports = {
     return homey.app.removeDiscoveredEntity(entityId);
   },
 
-  async getDashboardDevices({ homey }) {
-    return homey.app.getDashboardDevices();
+  async getDashboardDevices({ homey, query }) {
+    const force = Boolean(query && (query.force === '1' || query.force === 'true'));
+    return homey.app.getDashboardDevices({ force });
   },
 
   async updateDashboardConfig({ homey, body }) {

@@ -234,7 +234,7 @@
       const settings = Homey.getSettings() || {};
       const hideZero = settings.hide_zero_watt !== false;
       const showOther = settings.show_other !== false;
-      const refreshMs = Math.max(5, Number(settings.refresh_seconds) || 10) * 1000;
+      const refreshMs = Math.max(15, Number(settings.refresh_seconds) || 30) * 1000;
 
       let snapshot = null;
       let currentZoneId = null;
@@ -581,7 +581,7 @@
           refreshBtn.classList.add('spinning');
         }
         try {
-          snapshot = await Homey.api('GET', '/', {});
+          snapshot = await Homey.api('GET', manual ? '/?force=1' : '/', {});
           render();
         } catch (err) {
           document.getElementById('list').innerHTML = '<div class="empty">' + (err.message || String(err)) + '</div>';

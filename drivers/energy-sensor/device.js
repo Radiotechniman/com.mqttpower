@@ -105,9 +105,20 @@ class EnergySensorDevice extends Homey.Device {
   async applyRawFromMqtt(entity) {
     const { id } = this.getData();
 
-    await this.setStoreValue('rawKwh', entity.kwh);
-    await this.setStoreValue('rawWatts', entity.watts);
-    await this.setStoreValue('updatedAt', entity.updatedAt || null);
+    const prevKwh = this.getStoreValue('rawKwh');
+    const prevWatts = this.getStoreValue('rawWatts');
+    const kwhChanged = prevKwh !== entity.kwh;
+    const wattsChanged = prevWatts !== entity.watts;
+
+    if (kwhChanged) {
+      await this.setStoreValue('rawKwh', entity.kwh);
+    }
+    if (wattsChanged) {
+      await this.setStoreValue('rawWatts', entity.watts);
+    }
+    if (kwhChanged || wattsChanged) {
+      await this.setStoreValue('updatedAt', entity.updatedAt || null);
+    }
 
     if (entity.watts !== null && !this.hasCapability('measure_power')) {
       await this.addCapability('measure_power');
@@ -126,10 +137,12 @@ class EnergySensorDevice extends Homey.Device {
       await this.setSettings(metadataUpdates).catch(() => {});
     }
 
-    await this.homey.app.updateDeviceRawValues(id, {
-      rawKwh: entity.kwh,
-      rawWatts: entity.watts,
-    }, { deferRecalculation: true });
+    if (kwhChanged || wattsChanged) {
+      await this.homey.app.updateDeviceRawValues(id, {
+        rawKwh: entity.kwh,
+        rawWatts: entity.watts,
+      }, { deferRecalculation: true });
+    }
   }
 
   async applyEffectiveValues(calc) {

@@ -38,15 +38,32 @@ const SETTINGS_KEYS = {
 
 const MAX_LOG_ENTRIES = 120;
 const MQTT_RECALC_DEBOUNCE_MS = 2000;
+const REALTIME_EMIT_DEBOUNCE_MS = 2000;
+const ENTITY_CACHE_PERSIST_MS = 15000;
+const ZONES_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const DEVICES_CACHE_TTL_MS = 10 * 1000;   // 10 seconds
+const SNAPSHOT_CACHE_TTL_MS = 10 * 1000;  // 10 seconds
 
 class MqttPowerApp extends Homey.App {
   async onInit() {
     this._logs = [];
     this._devices = new Map();
     this._persistTimer = null;
+    this._realtimeTimer = null;
     this._homeyApi = null;
     this._localAddress = null;
     this._dashboardHtml = null;
+
+    this._zonesCache = null;
+    this._zonesCacheAt = 0;
+    this._zonesInFlight = null;
+
+    this._devicesCache = null;
+    this._devicesCacheAt = 0;
+    this._devicesInFlight = null;
+
+    this._snapshotCache = null;
+    this._snapshotCacheAt = 0;
 
     this.entityRegistry = new EntityRegistry();
     this.hierarchyEngine = new EnergyHierarchyEngine();
@@ -111,7 +128,7 @@ class MqttPowerApp extends Homey.App {
 
     // Start optional lightweight local web dashboard server
     this.webDashboardServer = new WebDashboardServer({
-      getSnapshot: () => this.getEnergyDashboardSnapshot(),
+      getSnapshot: (opts) => this.getEnergyDashboardSnapshot(opts),
       getHtml: () => this._dashboardHtml,
       logger: {
         log: (...args) => this.addLog('info', args.join(' ')),
@@ -162,6 +179,11 @@ class MqttPowerApp extends Homey.App {
   async onUninit() {
     if (this.recalcScheduler) {
       this.recalcScheduler.clear();
+    }
+
+    if (this._realtimeTimer) {
+      clearTimeout(this._realtimeTimer);
+      this._realtimeTimer = null;
     }
 
     if (this.webDashboardServer) {
@@ -231,29 +253,80 @@ class MqttPowerApp extends Homey.App {
     };
   }
 
-  async _fetchZonesAndDevices() {
+  _invalidateSnapshotCache() {
+    this._snapshotCache = null;
+    this._snapshotCacheAt = 0;
+  }
+
+  async _fetchZonesAndDevices({ force = false, forceZones = false } = {}) {
     const api = await this._ensureHomeyApi();
     if (!api) {
       throw new Error('HomeyAPI is not initialized (check homey:manager:api permission)');
     }
-    const [zones, devices] = await Promise.all([
-      api.zones.getZones(),
-      api.devices.getDevices(),
-    ]);
+
+    const now = Date.now();
+
+    // Zones rarely change: cache for 5 minutes with single-flight deduplication
+    let zonesPromise;
+    if (!forceZones && this._zonesCache && (now - this._zonesCacheAt) < ZONES_CACHE_TTL_MS) {
+      zonesPromise = Promise.resolve(this._zonesCache);
+    } else if (this._zonesInFlight) {
+      zonesPromise = this._zonesInFlight;
+    } else {
+      this._zonesInFlight = api.zones.getZones()
+        .then((zones) => {
+          this._zonesCache = zones;
+          this._zonesCacheAt = Date.now();
+          return zones;
+        })
+        .finally(() => {
+          this._zonesInFlight = null;
+        });
+      zonesPromise = this._zonesInFlight;
+    }
+
+    // Devices: cache for 10 seconds with single-flight deduplication
+    let devicesPromise;
+    if (!force && this._devicesCache && (now - this._devicesCacheAt) < DEVICES_CACHE_TTL_MS) {
+      devicesPromise = Promise.resolve(this._devicesCache);
+    } else if (this._devicesInFlight) {
+      devicesPromise = this._devicesInFlight;
+    } else {
+      this._devicesInFlight = api.devices.getDevices()
+        .then((devices) => {
+          this._devicesCache = devices;
+          this._devicesCacheAt = Date.now();
+          return devices;
+        })
+        .finally(() => {
+          this._devicesInFlight = null;
+        });
+      devicesPromise = this._devicesInFlight;
+    }
+
+    const [zones, devices] = await Promise.all([zonesPromise, devicesPromise]);
     return { zones, devices };
   }
 
-  async getEnergyDashboardSnapshot() {
-    const { zones, devices } = await this._fetchZonesAndDevices();
-    return buildEnergySnapshot({
+  async getEnergyDashboardSnapshot({ force = false } = {}) {
+    const now = Date.now();
+    if (!force && this._snapshotCache && (now - this._snapshotCacheAt) < SNAPSHOT_CACHE_TTL_MS) {
+      return this._snapshotCache;
+    }
+
+    const { zones, devices } = await this._fetchZonesAndDevices({ force });
+    const snapshot = buildEnergySnapshot({
       zones,
       devices,
       config: this._getDashboardConfig(),
     });
+    this._snapshotCache = snapshot;
+    this._snapshotCacheAt = Date.now();
+    return snapshot;
   }
 
-  async getDashboardDevices() {
-    const { zones, devices } = await this._fetchZonesAndDevices();
+  async getDashboardDevices({ force = false } = {}) {
+    const { zones, devices } = await this._fetchZonesAndDevices({ force, forceZones: force });
     const result = listAllPowerDevices({
       zones,
       devices,
@@ -304,6 +377,7 @@ class MqttPowerApp extends Homey.App {
       });
     }
 
+    this._invalidateSnapshotCache();
     this._emitRealtimeState();
     return this.getStatus();
   }
@@ -368,7 +442,7 @@ class MqttPowerApp extends Homey.App {
     this._persistTimer = setTimeout(() => {
       this._persistTimer = null;
       this._flushEntityCache();
-    }, 1500);
+    }, ENTITY_CACHE_PERSIST_MS);
     if (typeof this._persistTimer.unref === 'function') {
       this._persistTimer.unref();
     }
@@ -383,10 +457,19 @@ class MqttPowerApp extends Homey.App {
   }
 
   _emitRealtimeState() {
-    try {
-      this.homey.api.realtime('status_updated', this.getStatus());
-    } catch (err) {
-      // Realtime may not have active listeners
+    if (this._realtimeTimer) {
+      return;
+    }
+    this._realtimeTimer = setTimeout(() => {
+      this._realtimeTimer = null;
+      try {
+        this.homey.api.realtime('status_updated', this.getStatus());
+      } catch (err) {
+        // Realtime may not have active listeners
+      }
+    }, REALTIME_EMIT_DEBOUNCE_MS);
+    if (typeof this._realtimeTimer.unref === 'function') {
+      this._realtimeTimer.unref();
     }
   }
 
@@ -593,6 +676,7 @@ class MqttPowerApp extends Homey.App {
       await this.mqttBridge.setSubscriptionTopic(buildSubscriptionTopic(this._topicPrefix));
     }
 
+    this._invalidateSnapshotCache();
     this._emitRealtimeState();
     return this.getStatus();
   }
@@ -603,6 +687,7 @@ class MqttPowerApp extends Homey.App {
     }
     this.addLog('info', 'Manual MQTT reconnect / resubscribe requested');
     await this.mqttBridge.resubscribeAll();
+    this._invalidateSnapshotCache();
     this._emitRealtimeState();
     return this.getStatus();
   }
