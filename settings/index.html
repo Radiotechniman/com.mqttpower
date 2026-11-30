@@ -339,11 +339,6 @@
   </div>
 
   <div class="card">
-    <h2 id="hierarchySectionTitle">Parent / Child Energy Deduction</h2>
-    <div id="hierarchyContainer"></div>
-  </div>
-
-  <div class="card">
     <h2>
       <span id="webServerSectionTitle">Local Web Energy Dashboard (LAN)</span>
       <span id="webServerBadge" class="badge badge-warn">Loading...</span>
@@ -363,6 +358,11 @@
     <div class="btn-row">
       <button id="saveWebServerBtn" class="btn-primary" type="button">Save web server settings</button>
     </div>
+  </div>
+
+  <div class="card">
+    <h2 id="hierarchySectionTitle">Parent / Child Energy Deduction</h2>
+    <div id="hierarchyContainer"></div>
   </div>
 
   <div class="card">
@@ -488,6 +488,10 @@
           link.textContent = webServer.url;
           webServerUrlBox.appendChild(lbl);
           webServerUrlBox.appendChild(link);
+          webServerUrlBox.style.display = 'block';
+        } else if (webServer.running) {
+          webServerUrlBox.textContent = t('settings.webServerUrlLabel', 'Open in browser')
+            + ': http://<homey-ip>:' + (webServer.port || 8787);
           webServerUrlBox.style.display = 'block';
         } else if (webServer.lastError) {
           webServerUrlBox.textContent = t('settings.errorLabel', 'Error') + ': ' + webServer.lastError;

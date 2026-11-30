@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const Homey = require('homey');
 const { HomeyAPI } = require('homey-api');
@@ -106,13 +107,7 @@ class MqttPowerApp extends Homey.App {
 
     // Initialize HomeyAPI (for Energy Widget & Local Web Dashboard across all Homey zones/devices)
     await this._ensureHomeyApi();
-    try {
-      if (this.homey.cloud && typeof this.homey.cloud.getLocalAddress === 'function') {
-        this._localAddress = await this.homey.cloud.getLocalAddress();
-      }
-    } catch (err) {
-      this.addLog('warn', `Could not resolve Homey local IP: ${err.message}`);
-    }
+    this._localAddress = await this._resolveLocalAddress();
 
     // Start optional lightweight local web dashboard server
     this.webDashboardServer = new WebDashboardServer({
@@ -182,6 +177,35 @@ class MqttPowerApp extends Homey.App {
     if (this.mqttBridge) {
       await this.mqttBridge.disconnect();
     }
+  }
+
+  async _resolveLocalAddress() {
+    try {
+      if (this.homey.cloud && typeof this.homey.cloud.getLocalAddress === 'function') {
+        const addr = await this.homey.cloud.getLocalAddress();
+        if (addr && typeof addr === 'string' && addr.trim()) {
+          return addr.trim();
+        }
+      }
+    } catch (err) {
+      this.addLog('warn', `homey.cloud.getLocalAddress failed: ${err.message}`);
+    }
+
+    // Fallback: inspect local IPv4 network interfaces
+    try {
+      const interfaces = os.networkInterfaces();
+      for (const list of Object.values(interfaces)) {
+        for (const iface of list || []) {
+          if (iface && iface.family === 'IPv4' && !iface.internal && iface.address) {
+            return iface.address;
+          }
+        }
+      }
+    } catch (err) {
+      this.addLog('warn', `Could not resolve local IPv4 address: ${err.message}`);
+    }
+
+    return null;
   }
 
   async _ensureHomeyApi() {
