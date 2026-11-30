@@ -1,0 +1,40 @@
+{
+  "title": {
+    "en": "Turn local Web Energy Dashboard on or off",
+    "nl": "Zet lokaal Web Energy Dashboard aan of uit"
+  },
+  "titleFormatted": {
+    "en": "Turn local Web Energy Dashboard [[state]]",
+    "nl": "Zet lokaal Web Energy Dashboard [[state]]"
+  },
+  "hint": {
+    "en": "Starts or stops the built-in local LAN HTTP server for the Web Energy Dashboard.",
+    "nl": "Start of stopt de ingebouwde lokale LAN HTTP-webserver voor het Web Energy Dashboard."
+  },
+  "args": [
+    {
+      "type": "dropdown",
+      "name": "state",
+      "title": {
+        "en": "State",
+        "nl": "Status"
+      },
+      "values": [
+        {
+          "id": "on",
+          "title": {
+            "en": "on",
+            "nl": "aan"
+          }
+        },
+        {
+          "id": "off",
+          "title": {
+            "en": "off",
+            "nl": "uit"
+          }
+        }
+      ]
+    }
+  ]
+}

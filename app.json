@@ -75,6 +75,19 @@
     }
   },
   "flow": {
+    "conditions": [
+      {
+        "title": {
+          "en": "Local Web Energy Dashboard !{{is|is not}} running",
+          "nl": "Lokaal Web Energy Dashboard !{{is actief|is niet actief}}"
+        },
+        "hint": {
+          "en": "Checks whether the built-in local Web Energy Dashboard HTTP server is currently running.",
+          "nl": "Controleert of de ingebouwde lokale Web Energy Dashboard HTTP-webserver momenteel actief is."
+        },
+        "id": "webserver_is_running"
+      }
+    ],
     "actions": [
       {
         "title": {
@@ -182,6 +195,47 @@
           }
         ],
         "id": "dummy_set_power"
+      },
+      {
+        "title": {
+          "en": "Turn local Web Energy Dashboard on or off",
+          "nl": "Zet lokaal Web Energy Dashboard aan of uit"
+        },
+        "titleFormatted": {
+          "en": "Turn local Web Energy Dashboard [[state]]",
+          "nl": "Zet lokaal Web Energy Dashboard [[state]]"
+        },
+        "hint": {
+          "en": "Starts or stops the built-in local LAN HTTP server for the Web Energy Dashboard.",
+          "nl": "Start of stopt de ingebouwde lokale LAN HTTP-webserver voor het Web Energy Dashboard."
+        },
+        "args": [
+          {
+            "type": "dropdown",
+            "name": "state",
+            "title": {
+              "en": "State",
+              "nl": "Status"
+            },
+            "values": [
+              {
+                "id": "on",
+                "title": {
+                  "en": "on",
+                  "nl": "aan"
+                }
+              },
+              {
+                "id": "off",
+                "title": {
+                  "en": "off",
+                  "nl": "uit"
+                }
+              }
+            ]
+          }
+        ],
+        "id": "webserver_set_enabled"
       }
     ]
   },

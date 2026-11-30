@@ -203,7 +203,7 @@ Because the current Homey Energy UI is not available in a desktop web browser an
    - Automatically adapts to Homey's Light and Dark mode.
 
 2. **Built-in Lightweight Local Web Dashboard (LAN)**:
-   - Runs a zero-dependency Node.js HTTP server right on your Homey Pro (enabled by default on port **`8787`**, configurable or toggleable in App Settings).
+   - Runs a zero-dependency Node.js HTTP server right on your Homey Pro (enabled by default on port **`8787`**, configurable or toggleable in App Settings **or via Homey Flows** using the *Turn local Web Energy Dashboard on/off* action card and *Local Web Energy Dashboard is/is not running* condition card).
    - Open **`http://<your-homey-ip>:8787/`** in any desktop, tablet, or wall-panel browser (the exact clickable link is shown in App Settings).
    - Also exposes **`GET /api/energy`** for live JSON snapshots.
 

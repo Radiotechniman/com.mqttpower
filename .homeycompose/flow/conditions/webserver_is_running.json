@@ -1,0 +1,10 @@
+{
+  "title": {
+    "en": "Local Web Energy Dashboard !{{is|is not}} running",
+    "nl": "Lokaal Web Energy Dashboard !{{is actief|is niet actief}}"
+  },
+  "hint": {
+    "en": "Checks whether the built-in local Web Energy Dashboard HTTP server is currently running.",
+    "nl": "Controleert of de ingebouwde lokale Web Energy Dashboard HTTP-webserver momenteel actief is."
+  }
+}

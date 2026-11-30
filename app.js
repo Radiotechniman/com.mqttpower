@@ -302,6 +302,19 @@ class MqttPowerApp extends Homey.App {
       await args.device.setDummyPower(args.watts);
       return true;
     });
+
+    const webServerActionCard = this.homey.flow.getActionCard('webserver_set_enabled');
+    webServerActionCard.registerRunListener(async (args) => {
+      const enabled = args.state === 'on';
+      await this.updateDashboardConfig({ webServerEnabled: enabled });
+      this.addLog('info', `Local Web Energy Dashboard turned ${enabled ? 'on' : 'off'} via Flow`);
+      return true;
+    });
+
+    const webServerConditionCard = this.homey.flow.getConditionCard('webserver_is_running');
+    webServerConditionCard.registerRunListener(async () => {
+      return Boolean(this.webDashboardServer && this.webDashboardServer.getStatus().running);
+    });
   }
 
   addLog(level, message) {
