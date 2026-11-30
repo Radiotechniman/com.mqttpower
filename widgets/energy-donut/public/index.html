@@ -75,6 +75,8 @@
       padding: 0;
     }
     .refresh-btn:active { transform: scale(0.92); }
+    .refresh-btn.spinning svg { animation: spin 0.7s linear infinite; }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     .donut-wrap {
       position: relative;
       width: 146px;
@@ -261,6 +263,59 @@
         } catch (_) {}
       }
 
+      // Unified tap handler for Android Homey Dashboards WebView + Chromebook mouse/touch + iOS
+      function bindTap(el, handler) {
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let moved = false;
+        let lastFiredAt = 0;
+
+        const fire = (ev) => {
+          const now = Date.now();
+          if (now - lastFiredAt < 350) return;
+          lastFiredAt = now;
+          handler(ev);
+        };
+
+        el.addEventListener('touchstart', (ev) => {
+          if (ev.touches && ev.touches.length === 1) {
+            touchStartX = ev.touches[0].clientX;
+            touchStartY = ev.touches[0].clientY;
+            moved = false;
+          }
+        }, { passive: true });
+
+        el.addEventListener('touchmove', (ev) => {
+          if (ev.touches && ev.touches.length === 1) {
+            const dx = Math.abs(ev.touches[0].clientX - touchStartX);
+            const dy = Math.abs(ev.touches[0].clientY - touchStartY);
+            if (dx > 12 || dy > 12) {
+              moved = true;
+            }
+          }
+        }, { passive: true });
+
+        el.addEventListener('touchend', (ev) => {
+          if (!moved) {
+            if (ev.cancelable) ev.preventDefault();
+            ev.stopPropagation();
+            fire(ev);
+          }
+        }, { passive: false });
+
+        el.addEventListener('pointerup', (ev) => {
+          if (ev.pointerType !== 'touch') {
+            ev.stopPropagation();
+            fire(ev);
+          }
+        });
+
+        el.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          fire(ev);
+        });
+      }
+
       function navigateToZone(zoneId) {
         currentZoneId = zoneId;
         haptic();
@@ -318,7 +373,7 @@
           backBtn.type = 'button';
           backBtn.className = 'back-btn';
           backBtn.textContent = '← ' + parentZone.name;
-          backBtn.addEventListener('click', () => navigateToZone(parentZone.id));
+          bindTap(backBtn, () => navigateToZone(parentZone.id));
           crumbsEl.appendChild(backBtn);
         }
 
@@ -329,7 +384,7 @@
 
         // Donut center tap goes back one level when drilled down
         centerBtn.className = 'donut-center' + (parentZone ? ' can-back' : '');
-        centerBtn.onclick = parentZone ? () => navigateToZone(parentZone.id) : null;
+        centerBtn.dataset.parentId = parentZone ? parentZone.id : '';
 
         // Build entries: zones/rooms first (sorted by W), then direct devices (sorted by W), then Other
         const zoneEntries = [];
@@ -431,10 +486,7 @@
             el.setAttribute('class', 'slice' + (entry.clickable ? ' clickable' : ''));
 
             if (entry.clickable) {
-              el.addEventListener('click', (ev) => {
-                ev.stopPropagation();
-                navigateToZone(entry.id);
-              });
+              bindTap(el, () => navigateToZone(entry.id));
             }
 
             svg.appendChild(el);
@@ -494,10 +546,7 @@
             chev.textContent = '›';
             row.appendChild(chev);
 
-            row.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              navigateToZone(entry.id);
-            });
+            bindTap(row, () => navigateToZone(entry.id));
           }
 
           listEl.appendChild(row);
@@ -506,23 +555,40 @@
         syncHeight();
       }
 
-      async function load() {
+      const refreshBtn = document.getElementById('refreshBtn');
+      const donutCenterBtn = document.getElementById('donutCenterBtn');
+
+      bindTap(donutCenterBtn, () => {
+        const pid = donutCenterBtn.dataset.parentId;
+        if (pid) {
+          navigateToZone(pid);
+        }
+      });
+
+      async function load(manual) {
+        if (manual) {
+          refreshBtn.classList.add('spinning');
+        }
         try {
-          snapshot = await Homey.api('GET', '/');
+          snapshot = await Homey.api('GET', '/', {});
           render();
         } catch (err) {
           document.getElementById('list').innerHTML = '<div class="empty">' + (err.message || String(err)) + '</div>';
           syncHeight();
+        } finally {
+          if (manual) {
+            setTimeout(() => refreshBtn.classList.remove('spinning'), 350);
+          }
         }
       }
 
-      document.getElementById('refreshBtn').addEventListener('click', () => {
+      bindTap(refreshBtn, () => {
         haptic();
-        load();
+        load(true);
       });
 
-      load();
-      setInterval(load, refreshMs);
+      load(false);
+      setInterval(() => load(false), refreshMs);
     }
   </script>
 </body>
