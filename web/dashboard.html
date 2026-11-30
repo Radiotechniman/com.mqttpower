@@ -417,14 +417,14 @@
 
         const zone = snapshot.zonesById[currentZoneId];
         const isRoot = zone.id === snapshot.rootZoneId;
-        const entries = [];
 
-        // Child zones (floors / rooms)
+        // Child zones (floors / rooms) always first, sorted descending by Watts
+        const zoneEntries = [];
         (zone.childZoneIds || []).forEach((childId) => {
           const child = snapshot.zonesById[childId];
           if (!child) return;
           if (hideZero && child.totalWatts <= 0) return;
-          entries.push({
+          zoneEntries.push({
             kind: 'zone',
             id: child.id,
             name: child.name,
@@ -433,11 +433,13 @@
             clickable: child.childZoneIds.length > 0 || child.directDevices.length > 0,
           });
         });
+        zoneEntries.sort((a, b) => (b.watts - a.watts) || a.name.localeCompare(b.name));
 
-        // Direct devices inside this zone
+        // Direct devices inside this zone underneath, sorted descending by Watts
+        const deviceEntries = [];
         (zone.directDevices || []).forEach((dev) => {
           if (hideZero && dev.watts <= 0) return;
-          entries.push({
+          deviceEntries.push({
             kind: 'device',
             id: dev.id,
             name: dev.name,
@@ -446,8 +448,9 @@
             clickable: false,
           });
         });
+        deviceEntries.sort((a, b) => (b.watts - a.watts) || a.name.localeCompare(b.name));
 
-        entries.sort((a, b) => (b.watts - a.watts) || a.name.localeCompare(b.name));
+        const entries = zoneEntries.concat(deviceEntries);
 
         // Add "Other" slice at root level when P1 meter > measured
         if (isRoot && showOther && snapshot.summary && snapshot.summary.otherWatts > 0) {

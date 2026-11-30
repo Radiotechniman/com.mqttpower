@@ -317,31 +317,36 @@
         centerBtn.className = 'donut-center' + (parentZone ? ' can-back' : '');
         centerBtn.onclick = parentZone ? () => navigateToZone(parentZone.id) : null;
 
-        // Build entries
-        const entries = [];
+        // Build entries: zones/rooms first (sorted by W), then direct devices (sorted by W), then Other
+        const zoneEntries = [];
         (zone.childZoneIds || []).forEach((cid) => {
           const child = snapshot.zonesById[cid];
           if (!child) return;
           if (hideZero && child.totalWatts <= 0) return;
-          entries.push({
+          zoneEntries.push({
+            kind: 'zone',
             id: child.id,
             name: child.name,
             watts: child.totalWatts,
             clickable: child.childZoneIds.length > 0 || child.directDevices.length > 0,
           });
         });
+        zoneEntries.sort((a, b) => (b.watts - a.watts) || a.name.localeCompare(b.name));
 
+        const deviceEntries = [];
         (zone.directDevices || []).forEach((dev) => {
           if (hideZero && dev.watts <= 0) return;
-          entries.push({
+          deviceEntries.push({
+            kind: 'device',
             id: dev.id,
             name: dev.name,
             watts: dev.watts,
             clickable: false,
           });
         });
+        deviceEntries.sort((a, b) => (b.watts - a.watts) || a.name.localeCompare(b.name));
 
-        entries.sort((a, b) => (b.watts - a.watts) || a.name.localeCompare(b.name));
+        const entries = zoneEntries.concat(deviceEntries);
 
         if (isRoot && showOther && snapshot.summary && snapshot.summary.otherWatts > 0) {
           entries.push({
