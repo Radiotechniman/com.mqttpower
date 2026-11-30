@@ -12,8 +12,8 @@ class EnergySensorDriver extends Homey.Driver {
 
     return candidates.map((entity) => {
       const capabilities = entity.watts !== null
-        ? ['meter_power', 'meter_power.exported', 'measure_power']
-        : ['meter_power', 'meter_power.exported'];
+        ? ['meter_power', 'measure_power']
+        : ['meter_power'];
 
       return {
         name: entity.name,
@@ -27,6 +27,7 @@ class EnergySensorDriver extends Homey.Driver {
           area: entity.area || '',
           parent_device_id: '',
           include_power_subtraction: true,
+          is_cumulative_meter: false,
         },
         store: {
           rawKwh: entity.kwh,

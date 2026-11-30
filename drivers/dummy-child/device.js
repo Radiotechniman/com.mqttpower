@@ -18,8 +18,13 @@ class DummyChildDevice extends Homey.Device {
     const initialKwh = typeof storedKwh === 'number' && Number.isFinite(storedKwh) ? storedKwh : 0;
     const initialWatts = typeof storedWatts === 'number' && Number.isFinite(storedWatts) ? storedWatts : 0;
 
-    if (this.hasCapability('meter_power.exported') && this.getCapabilityValue('meter_power.exported') === null) {
-      await this.setCapabilityValue('meter_power.exported', 0);
+    try {
+      await this.setEnergy({ cumulative: false });
+      if (this.hasCapability('meter_power.exported')) {
+        await this.removeCapability('meter_power.exported');
+      }
+    } catch (err) {
+      this.error('Failed to sync dummy child energy configuration:', err.message);
     }
 
     await this.homey.app.registerDevice(this, {
@@ -75,8 +80,7 @@ class DummyChildDevice extends Homey.Device {
       this.homey.app.addLog('warn', warning);
     }
     await this.setStoreValue('rawKwh', res.rawKwh);
-    await this.homey.app.recalculateNodes(res.affectedIds);
-    this.homey.app._emitRealtimeState();
+    await this.homey.app.recalcScheduler.flushNow(res.affectedIds);
     this.homey.app.addLog('info', `Dummy child "${this.getName()}" energy set to ${res.rawKwh} kWh`);
     return res.rawKwh;
   }
@@ -88,8 +92,7 @@ class DummyChildDevice extends Homey.Device {
       this.homey.app.addLog('warn', warning);
     }
     await this.setStoreValue('rawKwh', res.rawKwh);
-    await this.homey.app.recalculateNodes(res.affectedIds);
-    this.homey.app._emitRealtimeState();
+    await this.homey.app.recalcScheduler.flushNow(res.affectedIds);
     this.homey.app.addLog('info', `Dummy child "${this.getName()}" energy updated by ${deltaKwh} kWh -> ${res.rawKwh} kWh`);
     return res.rawKwh;
   }
@@ -101,8 +104,7 @@ class DummyChildDevice extends Homey.Device {
       this.homey.app.addLog('warn', warning);
     }
     await this.setStoreValue('rawWatts', res.rawWatts);
-    await this.homey.app.recalculateNodes(res.affectedIds);
-    this.homey.app._emitRealtimeState();
+    await this.homey.app.recalcScheduler.flushNow(res.affectedIds);
     this.homey.app.addLog('info', `Dummy child "${this.getName()}" power set to ${res.rawWatts} W`);
     return res.rawWatts;
   }

@@ -40,7 +40,8 @@ flowchart LR
 
 - **`nl.scanno.mqtt` integration**: Shares your existing Homey MQTT Client broker connection and automatically waits, reconnects, and re-subscribes if `nl.scanno.mqtt` starts late or restarts.
 - **Retained messages & local cache**: Uses `retain: true` on the MQTT broker plus local caching in Homey settings so the last known values are immediately available after a Homey or app restart.
-- **Homey Energy ready**: Creates `class: "sensor"` devices with `meter_power` (`kWh`), optional `measure_power` (`W`), and `"energy": { "cumulative": true }` (`cumulativeImportedCapability` & `cumulativeExportedCapability`).
+- **Homey Energy ready**: Creates `class: "sensor"` devices with `meter_power` (`kWh`) and optional `measure_power` (`W`). By default, devices are treated as individual appliances (`cumulative: false`) so Homey Energy subtracts them from *Other* instead of adding them on top of your P1 smart meter — with an optional per-device **Treat as whole-home smart meter (`cumulative`)** toggle for actual grid/P1 meters.
+- **Burst-debounced parent recalculation**: Coalesces rapid MQTT updates (2-second window) when Home Assistant publishes parent and child sensors sequentially, preventing temporary upward spikes on a parent's `meter_power`.
 - **Strict `entity_id` deduplication**: Discovered MQTT entities are strictly deduplicated by `id` (`entity_id`) so the same Home Assistant sensor is never added twice.
 - **Homey SDK v3 pairing model**: For platform security, Homey does not allow apps to silently inject devices without user confirmation. With *Auto-discover & sync* enabled, all incoming MQTT entities are discovered and cached in the background and can be added in one bulk tap via *Devices -> + -> MQTT Power & Energy -> MQTT Energy Sensor*.
 
@@ -277,6 +278,7 @@ Test coverage includes:
 | **No sensors shown in "Add Device"** | Topic prefix mismatch, or Home Assistant has not published yet. | Verify with MQTT Explorer that messages arrive on `homey_ha_energy/<slug>/state` and confirm the prefix matches App Settings. |
 | **Warning `clamped to 0 kWh` / `clamped to 0 W`** | The sum of child sensors temporarily exceeds the parent's raw reading. | Verify all linked children are physically downstream of the parent, units match (`kWh` / `W`), and allow staggered updates to settle. The parent safely stays at `0`. |
 | **Sensor reports `unavailable` in Home Assistant** | A smart plug is offline or rebooting. | The Home Assistant script skips non-numeric sensors, and the Homey app safely ignores invalid `kwh` / `watts` values without crashing. |
+| **Homey Energy total exceeds P1 meter** | One or more individual plugs/strips are marked as whole-home `cumulative` meters, or an overlapping HA P1/utility sensor was paired. | Make sure **Treat as whole-home smart meter (`cumulative`)** is **OFF** in Device Settings for all normal appliances/strips (default), and exclude duplicate P1/daily sensors in Home Assistant. |
 | **Circular relationship error** | Attempting to link A as a child of B while B is already a (direct or indirect) child of A. | Remove the reverse parent link first in App Settings or Device Settings. |
 
 ---

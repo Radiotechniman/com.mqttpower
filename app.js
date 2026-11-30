@@ -10,6 +10,7 @@ const {
 const { MqttClientBridge } = require('./lib/MqttClientBridge');
 const { EntityRegistry } = require('./lib/EntityRegistry');
 const { EnergyHierarchyEngine } = require('./lib/EnergyHierarchyEngine');
+const { RecalculationScheduler } = require('./lib/RecalculationScheduler');
 
 const SETTINGS_KEYS = {
   TOPIC_PREFIX: 'mqtt_topic_prefix',
@@ -18,6 +19,7 @@ const SETTINGS_KEYS = {
 };
 
 const MAX_LOG_ENTRIES = 120;
+const MQTT_RECALC_DEBOUNCE_MS = 2000;
 
 class MqttPowerApp extends Homey.App {
   async onInit() {
@@ -27,6 +29,13 @@ class MqttPowerApp extends Homey.App {
 
     this.entityRegistry = new EntityRegistry();
     this.hierarchyEngine = new EnergyHierarchyEngine();
+    this.recalcScheduler = new RecalculationScheduler({
+      delayMs: MQTT_RECALC_DEBOUNCE_MS,
+      onFlush: async (nodeIds) => {
+        await this.recalculateNodes(nodeIds);
+        this._emitRealtimeState();
+      },
+    });
 
     this._topicPrefix = normalizeTopicPrefix(
       this.homey.settings.get(SETTINGS_KEYS.TOPIC_PREFIX) || DEFAULT_TOPIC_PREFIX,
@@ -82,6 +91,10 @@ class MqttPowerApp extends Homey.App {
   }
 
   async onUninit() {
+    if (this.recalcScheduler) {
+      this.recalcScheduler.clear();
+    }
+
     if (this._persistTimer) {
       clearTimeout(this._persistTimer);
       this._persistTimer = null;
@@ -211,8 +224,7 @@ class MqttPowerApp extends Homey.App {
     this._devices.set(id, device);
 
     const affectedIds = this.hierarchyEngine.registerNode(nodeConfig);
-    await this.recalculateNodes(affectedIds);
-    this._emitRealtimeState();
+    await this.recalcScheduler.flushNow(affectedIds);
   }
 
   /**
@@ -221,17 +233,21 @@ class MqttPowerApp extends Homey.App {
   async unregisterDevice(deviceId) {
     this._devices.delete(deviceId);
     const affectedIds = this.hierarchyEngine.unregisterNode(deviceId);
-    await this.recalculateNodes(affectedIds);
-    this._emitRealtimeState();
+    await this.recalcScheduler.flushNow(affectedIds);
   }
 
   /**
    * Updates raw values for a registered device and recalculates it + its parent.
+   * When `deferRecalculation` is true (MQTT burst updates), coalesces recalculations
+   * over a short debounce window so parent & children from one sync settle together.
    */
-  async updateDeviceRawValues(deviceId, values) {
+  async updateDeviceRawValues(deviceId, values, options = {}) {
     const affectedIds = this.hierarchyEngine.updateNodeValues(deviceId, values);
-    await this.recalculateNodes(affectedIds);
-    this._emitRealtimeState();
+    if (options.deferRecalculation) {
+      this.recalcScheduler.schedule(affectedIds);
+    } else {
+      await this.recalcScheduler.flushNow(affectedIds);
+    }
   }
 
   /**
@@ -240,8 +256,7 @@ class MqttPowerApp extends Homey.App {
   async validateAndSetParent(childId, parentReference) {
     try {
       const result = this.hierarchyEngine.setParent(childId, parentReference);
-      await this.recalculateNodes(result.affectedIds);
-      this._emitRealtimeState();
+      await this.recalcScheduler.flushNow(result.affectedIds);
       return result;
     } catch (err) {
       if (err.code === 'SELF_PARENT') {

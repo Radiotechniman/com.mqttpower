@@ -6,7 +6,6 @@
   "class": "sensor",
   "capabilities": [
     "meter_power",
-    "meter_power.exported",
     "measure_power"
   ],
   "capabilitiesOptions": {
@@ -15,19 +14,7 @@
         "en": "Energy",
         "nl": "Energie"
       }
-    },
-    "meter_power.exported": {
-      "title": {
-        "en": "Exported energy",
-        "nl": "Teruggeleverde energie"
-      },
-      "uiComponent": null
     }
-  },
-  "energy": {
-    "cumulative": true,
-    "cumulativeImportedCapability": "meter_power",
-    "cumulativeExportedCapability": "meter_power.exported"
   },
   "images": {
     "small": "{{driverAssetsPath}}/images/small.png",

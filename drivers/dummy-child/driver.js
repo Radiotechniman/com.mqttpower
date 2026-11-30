@@ -32,7 +32,7 @@ class DummyChildDriver extends Homey.Driver {
       return {
         name,
         data: { id },
-        capabilities: ['meter_power', 'meter_power.exported', 'measure_power'],
+        capabilities: ['meter_power', 'measure_power'],
         settings: {
           parent_device_id: parentDeviceId,
           include_power_subtraction: true,

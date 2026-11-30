@@ -181,7 +181,6 @@
       "class": "sensor",
       "capabilities": [
         "meter_power",
-        "meter_power.exported",
         "measure_power"
       ],
       "capabilitiesOptions": {
@@ -190,19 +189,7 @@
             "en": "Energy",
             "nl": "Energie"
           }
-        },
-        "meter_power.exported": {
-          "title": {
-            "en": "Exported energy",
-            "nl": "Teruggeleverde energie"
-          },
-          "uiComponent": null
         }
-      },
-      "energy": {
-        "cumulative": true,
-        "cumulativeImportedCapability": "meter_power",
-        "cumulativeExportedCapability": "meter_power.exported"
       },
       "images": {
         "small": "/drivers/dummy-child/assets/images/small.png",
@@ -257,7 +244,6 @@
       "class": "sensor",
       "capabilities": [
         "meter_power",
-        "meter_power.exported",
         "measure_power"
       ],
       "capabilitiesOptions": {
@@ -266,19 +252,7 @@
             "en": "Energy",
             "nl": "Energie"
           }
-        },
-        "meter_power.exported": {
-          "title": {
-            "en": "Exported energy",
-            "nl": "Teruggeleverde energie"
-          },
-          "uiComponent": null
         }
-      },
-      "energy": {
-        "cumulative": true,
-        "cumulativeImportedCapability": "meter_power",
-        "cumulativeExportedCapability": "meter_power.exported"
       },
       "images": {
         "small": "/drivers/energy-sensor/assets/images/small.png",
@@ -366,6 +340,19 @@
                 "nl": "Trek ook actueel vermogen (W) af van ouder"
               },
               "value": true
+            },
+            {
+              "id": "is_cumulative_meter",
+              "type": "checkbox",
+              "label": {
+                "en": "Treat as whole-home smart meter (cumulative)",
+                "nl": "Behandel als hoofdmeter (cumulative)"
+              },
+              "hint": {
+                "en": "Keep OFF for normal appliances, plugs, and power strips so Homey Energy does not add them on top of your P1 meter. Enable ONLY if this sensor measures your entire home's main grid connection.",
+                "nl": "Laat UIT staan voor normale apparaten, stekkers en stekkerblokken zodat Homey Energy ze niet bovenop je P1-meter optelt. Zet alleen AAN als deze sensor je hoofd-/P1-meter is."
+              },
+              "value": false
             }
           ]
         }

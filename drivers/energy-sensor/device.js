@@ -20,9 +20,7 @@ class EnergySensorDevice extends Homey.Device {
       ? storedWatts
       : (cached && typeof cached.watts === 'number' ? cached.watts : null);
 
-    if (this.hasCapability('meter_power.exported') && this.getCapabilityValue('meter_power.exported') === null) {
-      await this.setCapabilityValue('meter_power.exported', 0);
-    }
+    await this._syncEnergyConfig(Boolean(settings.is_cumulative_meter));
 
     if (initialWatts !== null && !this.hasCapability('measure_power')) {
       await this.addCapability('measure_power');
@@ -61,6 +59,35 @@ class EnergySensorDevice extends Homey.Device {
       await this.homey.app.updateDeviceRawValues(id, {
         includePower: newSettings.include_power_subtraction !== false,
       });
+    }
+
+    if (changedKeys.includes('is_cumulative_meter')) {
+      await this._syncEnergyConfig(Boolean(newSettings.is_cumulative_meter));
+    }
+  }
+
+  async _syncEnergyConfig(isCumulativeMeter) {
+    try {
+      if (isCumulativeMeter) {
+        if (!this.hasCapability('meter_power.exported')) {
+          await this.addCapability('meter_power.exported');
+        }
+        if (this.getCapabilityValue('meter_power.exported') === null) {
+          await this.setCapabilityValue('meter_power.exported', 0);
+        }
+        await this.setEnergy({
+          cumulative: true,
+          cumulativeImportedCapability: 'meter_power',
+          cumulativeExportedCapability: 'meter_power.exported',
+        });
+      } else {
+        await this.setEnergy({ cumulative: false });
+        if (this.hasCapability('meter_power.exported')) {
+          await this.removeCapability('meter_power.exported');
+        }
+      }
+    } catch (err) {
+      this.error('Failed to sync energy configuration:', err.message);
     }
   }
 
@@ -102,7 +129,7 @@ class EnergySensorDevice extends Homey.Device {
     await this.homey.app.updateDeviceRawValues(id, {
       rawKwh: entity.kwh,
       rawWatts: entity.watts,
-    });
+    }, { deferRecalculation: true });
   }
 
   async applyEffectiveValues(calc) {
