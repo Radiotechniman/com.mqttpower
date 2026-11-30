@@ -158,3 +158,52 @@ test('listAllPowerDevices lists all power devices across apps with zone paths an
   assert.equal(tv.isMqttPower, true);
   assert.equal(tv.effectivelyExcluded, false);
 });
+
+test('includes devices with Homey constant power (usageConstant / energy_value_constant) and energyObj.W approximation', () => {
+  const approxDevices = {
+    constantByEnergyObj: {
+      id: 'router',
+      name: 'Router',
+      zone: 'living',
+      capabilities: [],
+      capabilitiesObj: {},
+      energyObj: { W: 1, approximation: { usageConstant: 1 } },
+      class: 'other',
+    },
+    constantBySetting: {
+      id: 'switch_box',
+      name: 'Network Switch',
+      zone: 'office',
+      capabilities: [],
+      capabilitiesObj: {},
+      settings: { energy_value_constant: 4.5 },
+      class: 'other',
+    },
+    hueLamp: {
+      id: 'hue_lamp',
+      name: 'Hue Lamp',
+      zone: 'living',
+      capabilities: ['onoff', 'dim'],
+      capabilitiesObj: { onoff: { value: true }, dim: { value: 0.5 } },
+      energyObj: { approximation: { usageOn: 10, usageOff: 0.4 } },
+      class: 'light',
+    },
+  };
+
+  const snap = buildEnergySnapshot({
+    zones: sampleZones,
+    devices: approxDevices,
+    config: { p1DeviceId: 'none' },
+  });
+
+  // Router (1 W) + Switch (4.5 W) + Hue at 50% dim (0.4 + 9.6 * 0.5 = 5.2 W) = 10.7 W
+  assert.equal(snap.summary.deviceCount, 3);
+  assert.equal(snap.summary.measuredWatts, 10.7);
+  assert.equal(snap.zonesById.living.totalWatts, 6.2);
+  assert.equal(snap.zonesById.office.totalWatts, 4.5);
+
+  const list = listAllPowerDevices({ zones: sampleZones, devices: approxDevices });
+  assert.equal(list.devices.length, 3);
+  assert.equal(list.devices.find((d) => d.id === 'router').watts, 1);
+  assert.equal(list.devices.find((d) => d.id === 'router').isEstimated, true);
+});
