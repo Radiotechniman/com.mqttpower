@@ -15,9 +15,10 @@ The Homey app is fully localized in **English** and **Dutch** (including Homey A
 3. [Step-by-Step Installation](#3-step-by-step-installation)
 4. [Parent / Child Energy Deduction (Power Strips)](#4-parent--child-energy-deduction-power-strips)
 5. [Dummy Child Devices via Homey Flows](#5-dummy-child-devices-via-homey-flows)
-6. [Creating Virtual / Dummy Devices with Node-RED](#6-creating-virtual--dummy-devices-with-node-red)
-7. [Testing & Validation](#7-testing--validation)
-8. [Troubleshooting](#8-troubleshooting)
+6. [Interactive Energy Overview Widget & Local Web Dashboard](#6-interactive-energy-overview-widget--local-web-dashboard)
+7. [Creating Virtual / Dummy Devices with Node-RED](#7-creating-virtual--dummy-devices-with-node-red)
+8. [Testing & Validation](#8-testing--validation)
+9. [Troubleshooting](#9-troubleshooting)
 
 ---
 
@@ -192,7 +193,27 @@ Every Flow update persists the Dummy Child state across restarts and immediately
 
 ---
 
-## 6. Creating Virtual / Dummy Devices with Node-RED
+## 6. Interactive Energy Overview Widget & Local Web Dashboard
+
+Because the current Homey Energy UI is not available in a desktop web browser and no longer shows the classic floor/room live-Watt donut drill-down, this app includes **both**:
+
+1. **Homey Dashboard Widget — *Energy Overview (Zones)***:
+   - Shows a modern, interactive **SVG donut chart** with your live total power (`W`) in the center, broken down by **Home → Floors → Rooms → Devices** (plus **Other** computed from your P1 smart meter minus measured devices).
+   - Tap any donut slice or zone row to drill down into floors, rooms, and individual devices, with a one-tap breadcrumb back button.
+   - Automatically adapts to Homey's Light and Dark mode.
+
+2. **Built-in Lightweight Local Web Dashboard (LAN)**:
+   - Runs a zero-dependency Node.js HTTP server right on your Homey Pro (enabled by default on port **`8787`**, configurable or toggleable in App Settings).
+   - Open **`http://<your-homey-ip>:8787/`** in any desktop, tablet, or wall-panel browser (the exact clickable link is shown in App Settings).
+   - Also exposes **`GET /api/energy`** for live JSON snapshots.
+
+3. **Include/Exclude Any Homey Device (All Apps)**:
+   - Open **Apps → MQTT Power & Energy → Settings → Energy Widget & Web Dashboard: Devices**.
+   - Automatically respects Homey's built-in *"Exclude from Energy"* flag, and lets you search and toggle **any** Homey power device on or off — including non-MQTT devices (Shelly, Hue, Zigbee, Z-Wave, virtual plugs, etc.) — as well as select your P1 / main meter.
+
+---
+
+## 7. Creating Virtual / Dummy Devices with Node-RED
 
 Because this app automatically discovers any valid JSON payload published to `homey_ha_energy/<entity_slug>/state`, you can also create **virtual or dummy energy devices straight from Node-RED** — without needing Home Assistant YAML or Homey Flows!
 
@@ -248,7 +269,7 @@ return msg;
 
 ---
 
-## 7. Testing & Validation
+## 8. Testing & Validation
 
 The automated unit tests use the built-in Node.js test runner (`node --test`, Node 18+):
 
@@ -269,7 +290,7 @@ Test coverage includes:
 
 ---
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 | Issue | Cause | Solution |
 | --- | --- | --- |

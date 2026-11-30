@@ -21,6 +21,7 @@
   ],
   "brandColor": "#0E7490",
   "permissions": [
+    "homey:manager:api",
     "homey:app:nl.scanno.mqtt"
   ],
   "images": {
@@ -59,6 +60,18 @@
     "removeDiscoveredEntity": {
       "method": "DELETE",
       "path": "/entities/:entityId"
+    },
+    "getDashboardDevices": {
+      "method": "GET",
+      "path": "/dashboard/devices"
+    },
+    "updateDashboardConfig": {
+      "method": "PUT",
+      "path": "/dashboard/config"
+    },
+    "getEnergySnapshot": {
+      "method": "GET",
+      "path": "/dashboard/snapshot"
     }
   },
   "flow": {
@@ -359,5 +372,81 @@
       ],
       "id": "energy-sensor"
     }
-  ]
+  ],
+  "widgets": {
+    "energy-donut": {
+      "name": {
+        "en": "Energy Overview (Zones)",
+        "nl": "Energie Overzicht (Zones)"
+      },
+      "height": 380,
+      "transparent": false,
+      "settings": [
+        {
+          "id": "hide_zero_watt",
+          "type": "checkbox",
+          "title": {
+            "en": "Hide 0 W zones & devices",
+            "nl": "Verberg 0 W zones & apparaten"
+          },
+          "value": true
+        },
+        {
+          "id": "show_other",
+          "type": "checkbox",
+          "title": {
+            "en": "Show 'Other' slice (P1 minus measured)",
+            "nl": "Toon 'Overig' segment (P1 minus gemeten)"
+          },
+          "value": true
+        },
+        {
+          "id": "refresh_seconds",
+          "type": "dropdown",
+          "title": {
+            "en": "Auto-refresh interval",
+            "nl": "Verversingsinterval"
+          },
+          "value": "10",
+          "values": [
+            {
+              "id": "5",
+              "title": {
+                "en": "5 seconds",
+                "nl": "5 seconden"
+              }
+            },
+            {
+              "id": "10",
+              "title": {
+                "en": "10 seconds",
+                "nl": "10 seconden"
+              }
+            },
+            {
+              "id": "30",
+              "title": {
+                "en": "30 seconds",
+                "nl": "30 seconden"
+              }
+            },
+            {
+              "id": "60",
+              "title": {
+                "en": "60 seconds",
+                "nl": "60 seconden"
+              }
+            }
+          ]
+        }
+      ],
+      "api": {
+        "getSnapshot": {
+          "method": "GET",
+          "path": "/"
+        }
+      },
+      "id": "energy-donut"
+    }
+  }
 }

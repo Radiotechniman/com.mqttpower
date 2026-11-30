@@ -245,6 +245,72 @@
       width: 13px;
       height: 13px;
     }
+    .url-box {
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      color: #0369a1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      word-break: break-all;
+      margin-bottom: 12px;
+    }
+    .url-box a {
+      color: #0369a1;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    .device-scroll {
+      max-height: 300px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      background: #f8fafc;
+    }
+    .toggle-row.is-excluded {
+      opacity: 0.62;
+    }
+    .toggle-info {
+      min-width: 0;
+      flex: 1;
+    }
+    .toggle-name {
+      font-weight: 600;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    .toggle-sub {
+      font-size: 11px;
+      color: #64748b;
+      overflow-wrap: anywhere;
+    }
+    .toggle-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    input[type="number"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #ffffff;
+    }
   </style>
 </head>
 <body>
@@ -278,6 +344,54 @@
   </div>
 
   <div class="card">
+    <h2>
+      <span id="webServerSectionTitle">Local Web Energy Dashboard (LAN)</span>
+      <span id="webServerBadge" class="badge badge-warn">Loading...</span>
+    </h2>
+    <div id="webServerUrlBox" class="url-box" style="display:none;"></div>
+
+    <div class="checkbox-row">
+      <input id="webServerEnabled" type="checkbox" checked />
+      <label for="webServerEnabled" id="webServerEnableLabel">Enable built-in local web server</label>
+    </div>
+
+    <div class="field">
+      <label for="webServerPort" id="webServerPortLabel">HTTP Port (1024–65535)</label>
+      <input id="webServerPort" type="number" min="1024" max="65535" value="8787" />
+    </div>
+
+    <div class="btn-row">
+      <button id="saveWebServerBtn" class="btn-primary" type="button">Save web server settings</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span id="dashboardDevicesSectionTitle">Energy Widget &amp; Web Dashboard: Devices</span>
+      <button id="refreshDashboardDevicesBtn" class="btn-secondary" type="button">Refresh list</button>
+    </h2>
+
+    <div class="field">
+      <label for="p1MeterSelect" id="p1MeterLabel">Main / P1 Smart Meter (for Total &amp; Other)</label>
+      <select id="p1MeterSelect">
+        <option value="auto">Auto-detect (cumulative smart meter)</option>
+        <option value="none">None (sum measured devices only)</option>
+      </select>
+    </div>
+
+    <div class="checkbox-row">
+      <input id="respectHomeyExclude" type="checkbox" checked />
+      <label for="respectHomeyExclude" id="respectHomeyExcludeLabel">Automatically respect Homey's "Exclude from Energy"</label>
+    </div>
+
+    <div class="field" style="margin-bottom: 6px;">
+      <input id="deviceSearchInput" type="text" placeholder="Search device or zone..." />
+    </div>
+
+    <div id="dashboardDevicesContainer" class="device-scroll"></div>
+  </div>
+
+  <div class="card">
     <h2 id="discoveredSectionTitle">Discovered Home Assistant Entities</h2>
     <div id="discoveredContainer"></div>
   </div>
@@ -299,6 +413,14 @@
       const hierarchyContainer = document.getElementById('hierarchyContainer');
       const discoveredContainer = document.getElementById('discoveredContainer');
       const logsContainer = document.getElementById('logsContainer');
+      const webServerBadge = document.getElementById('webServerBadge');
+      const webServerUrlBox = document.getElementById('webServerUrlBox');
+      const webServerEnabledInput = document.getElementById('webServerEnabled');
+      const webServerPortInput = document.getElementById('webServerPort');
+      const p1MeterSelect = document.getElementById('p1MeterSelect');
+      const respectHomeyExcludeInput = document.getElementById('respectHomeyExclude');
+      const deviceSearchInput = document.getElementById('deviceSearchInput');
+      const dashboardDevicesContainer = document.getElementById('dashboardDevicesContainer');
 
       function t(key, fallback) {
         const val = Homey.__(key);
@@ -313,13 +435,67 @@
       document.getElementById('saveConfigBtn').textContent = t('settings.saveConfig', 'Save configuration');
       document.getElementById('reconnectBtn').textContent = t('settings.reconnect', 'Reconnect / Resubscribe');
       document.getElementById('hierarchySectionTitle').textContent = t('settings.hierarchySection', 'Parent / Child Energy Deduction');
+      document.getElementById('webServerSectionTitle').textContent = t('settings.webServerSection', 'Local Web Energy Dashboard (LAN)');
+      webServerBadge.textContent = t('settings.statusLoading', 'Loading...');
+      document.getElementById('webServerEnableLabel').textContent = t('settings.webServerEnableLabel', 'Enable built-in local web server');
+      document.getElementById('webServerPortLabel').textContent = t('settings.webServerPortLabel', 'HTTP Port (1024–65535)');
+      document.getElementById('saveWebServerBtn').textContent = t('settings.webServerSaveBtn', 'Save web server settings');
+      document.getElementById('dashboardDevicesSectionTitle').textContent = t('settings.dashboardDevicesSection', 'Energy Widget & Web Dashboard: Devices');
+      document.getElementById('refreshDashboardDevicesBtn').textContent = t('settings.refreshDevicesBtn', 'Refresh list');
+      document.getElementById('p1MeterLabel').textContent = t('settings.p1MeterLabel', 'Main / P1 Smart Meter (for Total & Other)');
+      document.getElementById('respectHomeyExcludeLabel').textContent = t('settings.respectHomeyExcludeLabel', 'Automatically respect Homey\'s "Exclude from Energy"');
+      deviceSearchInput.placeholder = t('settings.deviceSearchPlaceholder', 'Search device or zone...');
       document.getElementById('discoveredSectionTitle').textContent = t('settings.discoveredSection', 'Discovered Home Assistant Entities');
       document.getElementById('logsSectionTitle').textContent = t('settings.logsSection', 'Recent Logs & Warnings');
       document.getElementById('clearLogsBtn').textContent = t('settings.clearLogs', 'Clear logs');
 
       let isEditingPrefix = false;
+      let isEditingPort = false;
+      let cachedDashboardDevices = [];
+      let currentExcludedIds = new Set();
+      let currentP1Id = 'auto';
+
       topicPrefixInput.addEventListener('focus', () => { isEditingPrefix = true; });
       topicPrefixInput.addEventListener('blur', () => { isEditingPrefix = false; });
+      webServerPortInput.addEventListener('focus', () => { isEditingPort = true; });
+      webServerPortInput.addEventListener('blur', () => { isEditingPort = false; });
+
+      function renderWebServerStatus(webServer) {
+        if (!webServer) return;
+        if (!isEditingPort) {
+          webServerEnabledInput.checked = Boolean(webServer.enabled);
+          webServerPortInput.value = webServer.port || 8787;
+        }
+
+        if (webServer.running) {
+          webServerBadge.className = 'badge badge-ok';
+          webServerBadge.textContent = t('settings.webServerRunning', 'Running') + ' :' + webServer.port;
+        } else if (webServer.lastError) {
+          webServerBadge.className = 'badge badge-err';
+          webServerBadge.textContent = t('settings.webServerError', 'Error');
+        } else {
+          webServerBadge.className = 'badge badge-warn';
+          webServerBadge.textContent = t('settings.webServerStopped', 'Stopped');
+        }
+
+        webServerUrlBox.innerHTML = '';
+        if (webServer.running && webServer.url) {
+          const lbl = document.createTextNode(t('settings.webServerUrlLabel', 'Open in browser') + ': ');
+          const link = document.createElement('a');
+          link.href = webServer.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = webServer.url;
+          webServerUrlBox.appendChild(lbl);
+          webServerUrlBox.appendChild(link);
+          webServerUrlBox.style.display = 'block';
+        } else if (webServer.lastError) {
+          webServerUrlBox.textContent = t('settings.errorLabel', 'Error') + ': ' + webServer.lastError;
+          webServerUrlBox.style.display = 'block';
+        } else {
+          webServerUrlBox.style.display = 'none';
+        }
+      }
 
       function renderStatus(status) {
         if (!status) return;
@@ -328,6 +504,8 @@
           topicPrefixInput.value = status.config.topicPrefix || 'homey_ha_energy/';
           autoSyncInput.checked = Boolean(status.config.autoSyncEnabled);
         }
+
+        renderWebServerStatus(status.webServer);
 
         const mqtt = status.mqtt || {};
         if (mqtt.registered && !mqtt.failedSubscriptions) {
@@ -627,6 +805,137 @@
         });
       }
 
+      function renderDashboardDevices() {
+        dashboardDevicesContainer.innerHTML = '';
+
+        // Populate P1 dropdown
+        p1MeterSelect.innerHTML = '';
+        const autoOpt = document.createElement('option');
+        autoOpt.value = 'auto';
+        autoOpt.textContent = t('settings.p1AutoOption', 'Auto-detect (cumulative smart meter)');
+        p1MeterSelect.appendChild(autoOpt);
+
+        const noneOpt = document.createElement('option');
+        noneOpt.value = 'none';
+        noneOpt.textContent = t('settings.p1NoneOption', 'None (sum measured devices only)');
+        p1MeterSelect.appendChild(noneOpt);
+
+        cachedDashboardDevices.forEach((dev) => {
+          const opt = document.createElement('option');
+          opt.value = dev.id;
+          opt.textContent = dev.name + (dev.isCumulative ? ' ★' : '') + ' (' + dev.zonePath + ')';
+          p1MeterSelect.appendChild(opt);
+        });
+        p1MeterSelect.value = currentP1Id;
+
+        const query = deviceSearchInput.value.trim().toLowerCase();
+        const filtered = cachedDashboardDevices.filter((dev) => {
+          if (!query) return true;
+          return dev.name.toLowerCase().includes(query) || dev.zonePath.toLowerCase().includes(query);
+        });
+
+        if (!filtered.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = t('settings.emptyDashboardDevices', 'No Homey power devices found yet.');
+          dashboardDevicesContainer.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach((dev) => {
+          const isExcluded = currentExcludedIds.has(dev.id)
+            || (respectHomeyExcludeInput.checked && dev.homeyExcluded);
+
+          const row = document.createElement('div');
+          row.className = 'toggle-row' + (isExcluded ? ' is-excluded' : '');
+
+          const info = document.createElement('div');
+          info.className = 'toggle-info';
+
+          const nameEl = document.createElement('div');
+          nameEl.className = 'toggle-name';
+          nameEl.textContent = dev.name;
+
+          const subEl = document.createElement('div');
+          subEl.className = 'toggle-sub';
+          subEl.textContent = dev.zonePath + (dev.watts !== null ? (' • ' + dev.watts + ' W') : '');
+
+          info.appendChild(nameEl);
+          info.appendChild(subEl);
+
+          const actions = document.createElement('div');
+          actions.className = 'toggle-actions';
+
+          if (dev.isP1) {
+            const p1Badge = document.createElement('span');
+            p1Badge.className = 'badge badge-info';
+            p1Badge.textContent = t('settings.deviceP1Badge', 'Main meter');
+            actions.appendChild(p1Badge);
+          } else if (respectHomeyExcludeInput.checked && dev.homeyExcluded) {
+            const hBadge = document.createElement('span');
+            hBadge.className = 'badge badge-warn';
+            hBadge.textContent = t('settings.deviceHomeyExcluded', 'Excluded in Homey');
+            actions.appendChild(hBadge);
+          } else {
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = !currentExcludedIds.has(dev.id);
+            cb.title = cb.checked
+              ? t('settings.deviceIncluded', 'Visible')
+              : t('settings.deviceExcluded', 'Excluded');
+            cb.addEventListener('change', () => {
+              if (cb.checked) {
+                currentExcludedIds.delete(dev.id);
+              } else {
+                currentExcludedIds.add(dev.id);
+              }
+              saveDashboardPatch({ excludedDeviceIds: Array.from(currentExcludedIds) });
+            });
+            actions.appendChild(cb);
+          }
+
+          row.appendChild(info);
+          row.appendChild(actions);
+          dashboardDevicesContainer.appendChild(row);
+        });
+      }
+
+      function loadDashboardDevices() {
+        Homey.api('GET', '/dashboard/devices', (err, data) => {
+          if (err) {
+            dashboardDevicesContainer.innerHTML = '';
+            const empty = document.createElement('div');
+            empty.className = 'empty';
+            empty.textContent = err.message || String(err);
+            dashboardDevicesContainer.appendChild(empty);
+            return;
+          }
+          cachedDashboardDevices = Array.isArray(data.devices) ? data.devices : [];
+          if (data.config) {
+            currentExcludedIds = new Set(data.config.excludedDeviceIds || []);
+            currentP1Id = data.config.p1DeviceId || 'auto';
+            respectHomeyExcludeInput.checked = data.config.respectHomeyExclude !== false;
+          }
+          renderWebServerStatus(data.webServer);
+          renderDashboardDevices();
+        });
+      }
+
+      function saveDashboardPatch(patch, reloadDevices) {
+        Homey.api('PUT', '/dashboard/config', patch, (err, status) => {
+          if (err) {
+            Homey.alert(err.message || String(err));
+            return;
+          }
+          renderStatus(status);
+          if (reloadDevices) {
+            loadDashboardDevices();
+          } else {
+            renderDashboardDevices();
+          }
+        });
+      }
+
       function refresh() {
         Homey.api('GET', '/status', (err, status) => {
           if (err) {
@@ -636,6 +945,30 @@
           renderStatus(status);
         });
       }
+
+      document.getElementById('saveWebServerBtn').addEventListener('click', () => {
+        saveDashboardPatch({
+          webServerEnabled: webServerEnabledInput.checked,
+          webServerPort: Number(webServerPortInput.value) || 8787,
+        }, false);
+      });
+
+      p1MeterSelect.addEventListener('change', () => {
+        currentP1Id = p1MeterSelect.value;
+        saveDashboardPatch({ p1DeviceId: currentP1Id }, true);
+      });
+
+      respectHomeyExcludeInput.addEventListener('change', () => {
+        saveDashboardPatch({ respectHomeyExclude: respectHomeyExcludeInput.checked }, false);
+      });
+
+      deviceSearchInput.addEventListener('input', () => {
+        renderDashboardDevices();
+      });
+
+      document.getElementById('refreshDashboardDevicesBtn').addEventListener('click', () => {
+        loadDashboardDevices();
+      });
 
       document.getElementById('saveConfigBtn').addEventListener('click', () => {
         Homey.api('PUT', '/config', {
@@ -672,6 +1005,7 @@
       });
 
       refresh();
+      loadDashboardDevices();
       Homey.ready();
     }
   </script>

@@ -29,4 +29,16 @@ module.exports = {
     const entityId = params && params.entityId ? decodeURIComponent(params.entityId) : '';
     return homey.app.removeDiscoveredEntity(entityId);
   },
+
+  async getDashboardDevices({ homey }) {
+    return homey.app.getDashboardDevices();
+  },
+
+  async updateDashboardConfig({ homey, body }) {
+    return homey.app.updateDashboardConfig(body || {});
+  },
+
+  async getEnergySnapshot({ homey }) {
+    return homey.app.getEnergyDashboardSnapshot();
+  },
 };

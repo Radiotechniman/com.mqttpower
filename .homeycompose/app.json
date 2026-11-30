@@ -20,6 +20,7 @@
   ],
   "brandColor": "#0E7490",
   "permissions": [
+    "homey:manager:api",
     "homey:app:nl.scanno.mqtt"
   ],
   "images": {
@@ -58,6 +59,18 @@
     "removeDiscoveredEntity": {
       "method": "DELETE",
       "path": "/entities/:entityId"
+    },
+    "getDashboardDevices": {
+      "method": "GET",
+      "path": "/dashboard/devices"
+    },
+    "updateDashboardConfig": {
+      "method": "PUT",
+      "path": "/dashboard/config"
+    },
+    "getEnergySnapshot": {
+      "method": "GET",
+      "path": "/dashboard/snapshot"
     }
   }
 }

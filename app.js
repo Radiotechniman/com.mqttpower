@@ -1,6 +1,9 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const Homey = require('homey');
+const { HomeyAPI } = require('homey-api');
 const {
   DEFAULT_TOPIC_PREFIX,
   normalizeTopicPrefix,
@@ -11,11 +14,25 @@ const { MqttClientBridge } = require('./lib/MqttClientBridge');
 const { EntityRegistry } = require('./lib/EntityRegistry');
 const { EnergyHierarchyEngine } = require('./lib/EnergyHierarchyEngine');
 const { RecalculationScheduler } = require('./lib/RecalculationScheduler');
+const {
+  buildEnergySnapshot,
+  listAllPowerDevices,
+} = require('./lib/EnergyDashboardService');
+const {
+  WebDashboardServer,
+  DEFAULT_WEB_PORT,
+  normalizePort,
+} = require('./lib/WebDashboardServer');
 
 const SETTINGS_KEYS = {
   TOPIC_PREFIX: 'mqtt_topic_prefix',
   AUTO_SYNC: 'auto_sync_enabled',
   DISCOVERED_ENTITIES: 'discovered_entities_cache',
+  DASHBOARD_EXCLUDED: 'dashboard_excluded_devices',
+  DASHBOARD_P1_ID: 'dashboard_p1_device_id',
+  DASHBOARD_RESPECT_HOMEY_EXCLUDE: 'dashboard_respect_homey_exclude',
+  WEB_SERVER_ENABLED: 'web_server_enabled',
+  WEB_SERVER_PORT: 'web_server_port',
 };
 
 const MAX_LOG_ENTRIES = 120;
@@ -26,6 +43,9 @@ class MqttPowerApp extends Homey.App {
     this._logs = [];
     this._devices = new Map();
     this._persistTimer = null;
+    this._homeyApi = null;
+    this._localAddress = null;
+    this._dashboardHtml = null;
 
     this.entityRegistry = new EntityRegistry();
     this.hierarchyEngine = new EnergyHierarchyEngine();
@@ -45,6 +65,36 @@ class MqttPowerApp extends Homey.App {
       ? true
       : Boolean(storedAutoSync);
 
+    const storedExcluded = this.homey.settings.get(SETTINGS_KEYS.DASHBOARD_EXCLUDED);
+    this._excludedDeviceIds = Array.isArray(storedExcluded)
+      ? storedExcluded.filter((id) => typeof id === 'string' && id.trim())
+      : [];
+
+    const storedP1 = this.homey.settings.get(SETTINGS_KEYS.DASHBOARD_P1_ID);
+    this._p1DeviceId = typeof storedP1 === 'string' && storedP1.trim() ? storedP1.trim() : 'auto';
+
+    const storedRespectExclude = this.homey.settings.get(SETTINGS_KEYS.DASHBOARD_RESPECT_HOMEY_EXCLUDE);
+    this._respectHomeyExclude = storedRespectExclude === null || storedRespectExclude === undefined
+      ? true
+      : Boolean(storedRespectExclude);
+
+    const storedWebEnabled = this.homey.settings.get(SETTINGS_KEYS.WEB_SERVER_ENABLED);
+    this._webServerEnabled = storedWebEnabled === null || storedWebEnabled === undefined
+      ? true
+      : Boolean(storedWebEnabled);
+
+    this._webServerPort = normalizePort(
+      this.homey.settings.get(SETTINGS_KEYS.WEB_SERVER_PORT) || DEFAULT_WEB_PORT,
+    );
+
+    // Load standalone web dashboard HTML once
+    try {
+      this._dashboardHtml = fs.readFileSync(path.join(__dirname, 'web', 'dashboard.html'), 'utf8');
+    } catch (err) {
+      this.addLog('error', `Could not read web/dashboard.html: ${err.message}`);
+      this._dashboardHtml = '<html><body><h1>Dashboard HTML missing</h1></body></html>';
+    }
+
     // Hydrate last known entity values so they are available right away after restart
     const cachedEntities = this.homey.settings.get(SETTINGS_KEYS.DISCOVERED_ENTITIES);
     if (Array.isArray(cachedEntities)) {
@@ -53,6 +103,30 @@ class MqttPowerApp extends Homey.App {
     }
 
     this._registerFlowActions();
+
+    // Initialize HomeyAPI (for Energy Widget & Local Web Dashboard across all Homey zones/devices)
+    await this._ensureHomeyApi();
+    try {
+      if (this.homey.cloud && typeof this.homey.cloud.getLocalAddress === 'function') {
+        this._localAddress = await this.homey.cloud.getLocalAddress();
+      }
+    } catch (err) {
+      this.addLog('warn', `Could not resolve Homey local IP: ${err.message}`);
+    }
+
+    // Start optional lightweight local web dashboard server
+    this.webDashboardServer = new WebDashboardServer({
+      getSnapshot: () => this.getEnergyDashboardSnapshot(),
+      getHtml: () => this._dashboardHtml,
+      logger: {
+        log: (...args) => this.addLog('info', args.join(' ')),
+        error: (...args) => this.addLog('error', args.join(' ')),
+      },
+    });
+
+    if (this._webServerEnabled) {
+      await this.webDashboardServer.start(this._webServerPort);
+    }
 
     // Connect to official MQTT Client app (`nl.scanno.mqtt`)
     this.mqttBridge = new MqttClientBridge(this.homey, {
@@ -95,6 +169,10 @@ class MqttPowerApp extends Homey.App {
       this.recalcScheduler.clear();
     }
 
+    if (this.webDashboardServer) {
+      await this.webDashboardServer.stop();
+    }
+
     if (this._persistTimer) {
       clearTimeout(this._persistTimer);
       this._persistTimer = null;
@@ -104,6 +182,106 @@ class MqttPowerApp extends Homey.App {
     if (this.mqttBridge) {
       await this.mqttBridge.disconnect();
     }
+  }
+
+  async _ensureHomeyApi() {
+    if (this._homeyApi) {
+      return this._homeyApi;
+    }
+    try {
+      this._homeyApi = await HomeyAPI.createAppAPI({ homey: this.homey });
+      return this._homeyApi;
+    } catch (err) {
+      this.addLog('warn', `HomeyAPI unavailable (${err.message}); whole-home widget/web dashboard will retry later`);
+      return null;
+    }
+  }
+
+  _getDashboardConfig() {
+    return {
+      excludedDeviceIds: this._excludedDeviceIds,
+      p1DeviceId: this._p1DeviceId,
+      respectHomeyExclude: this._respectHomeyExclude,
+      webServerEnabled: this._webServerEnabled,
+      webServerPort: this._webServerPort,
+    };
+  }
+
+  async _fetchZonesAndDevices() {
+    const api = await this._ensureHomeyApi();
+    if (!api) {
+      throw new Error('HomeyAPI is not initialized (check homey:manager:api permission)');
+    }
+    const [zones, devices] = await Promise.all([
+      api.zones.getZones(),
+      api.devices.getDevices(),
+    ]);
+    return { zones, devices };
+  }
+
+  async getEnergyDashboardSnapshot() {
+    const { zones, devices } = await this._fetchZonesAndDevices();
+    return buildEnergySnapshot({
+      zones,
+      devices,
+      config: this._getDashboardConfig(),
+    });
+  }
+
+  async getDashboardDevices() {
+    const { zones, devices } = await this._fetchZonesAndDevices();
+    const result = listAllPowerDevices({
+      zones,
+      devices,
+      config: this._getDashboardConfig(),
+    });
+    return {
+      ...result,
+      config: this._getDashboardConfig(),
+      webServer: this.webDashboardServer
+        ? this.webDashboardServer.getStatus(this._localAddress)
+        : null,
+    };
+  }
+
+  async updateDashboardConfig(patch = {}) {
+    if (Array.isArray(patch.excludedDeviceIds)) {
+      this._excludedDeviceIds = Array.from(
+        new Set(patch.excludedDeviceIds.filter((id) => typeof id === 'string' && id.trim())),
+      );
+      this.homey.settings.set(SETTINGS_KEYS.DASHBOARD_EXCLUDED, this._excludedDeviceIds);
+    }
+
+    if (typeof patch.p1DeviceId === 'string' && patch.p1DeviceId.trim()) {
+      this._p1DeviceId = patch.p1DeviceId.trim();
+      this.homey.settings.set(SETTINGS_KEYS.DASHBOARD_P1_ID, this._p1DeviceId);
+    }
+
+    if (typeof patch.respectHomeyExclude === 'boolean') {
+      this._respectHomeyExclude = patch.respectHomeyExclude;
+      this.homey.settings.set(SETTINGS_KEYS.DASHBOARD_RESPECT_HOMEY_EXCLUDE, this._respectHomeyExclude);
+    }
+
+    const webChanged = (typeof patch.webServerEnabled === 'boolean') || (patch.webServerPort !== undefined);
+    if (typeof patch.webServerEnabled === 'boolean') {
+      this._webServerEnabled = patch.webServerEnabled;
+      this.homey.settings.set(SETTINGS_KEYS.WEB_SERVER_ENABLED, this._webServerEnabled);
+    }
+
+    if (patch.webServerPort !== undefined) {
+      this._webServerPort = normalizePort(patch.webServerPort);
+      this.homey.settings.set(SETTINGS_KEYS.WEB_SERVER_PORT, this._webServerPort);
+    }
+
+    if (webChanged && this.webDashboardServer) {
+      await this.webDashboardServer.reconfigure({
+        enabled: this._webServerEnabled,
+        port: this._webServerPort,
+      });
+    }
+
+    this._emitRealtimeState();
+    return this.getStatus();
   }
 
   _registerFlowActions() {
@@ -350,6 +528,10 @@ class MqttPowerApp extends Homey.App {
         subscriptionTopic: buildSubscriptionTopic(this._topicPrefix),
         autoSyncEnabled: this._autoSyncEnabled,
       },
+      dashboardConfig: this._getDashboardConfig(),
+      webServer: this.webDashboardServer
+        ? this.webDashboardServer.getStatus(this._localAddress)
+        : null,
       mqtt: this.mqttBridge ? this.mqttBridge.getStatus() : null,
       devices: this.hierarchyEngine.getSnapshot(),
       discoveredEntities: discovered,

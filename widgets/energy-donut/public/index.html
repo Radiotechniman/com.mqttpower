@@ -1,0 +1,414 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { box-sizing: border-box; }
+    body.homey-widget {
+      margin: 0;
+      padding: 12px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--homey-text-color, #0f172a);
+      background-color: var(--homey-background-color, #ffffff);
+      overflow: hidden;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+      flex-shrink: 0;
+    }
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .back-btn {
+      border: 1px solid var(--homey-line-color, rgba(128, 128, 128, 0.25));
+      background: rgba(128, 128, 128, 0.1);
+      color: var(--homey-text-color, #0f172a);
+      border-radius: 7px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .zone-title {
+      font-size: 13px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .refresh-btn {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid var(--homey-line-color, rgba(128, 128, 128, 0.25));
+      background: rgba(128, 128, 128, 0.08);
+      color: var(--homey-text-color-light, #64748b);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .donut-wrap {
+      position: relative;
+      width: 146px;
+      height: 146px;
+      margin: 2px auto 8px auto;
+      flex-shrink: 0;
+    }
+    .donut-wrap svg {
+      width: 146px;
+      height: 146px;
+      display: block;
+    }
+    .slice.clickable { cursor: pointer; }
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding: 16px;
+    }
+    .center-watts {
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .center-sub {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--homey-text-color-light, #64748b);
+      margin-top: 2px;
+      max-width: 92px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding-right: 2px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      background: rgba(128, 128, 128, 0.07);
+      border: 1px solid var(--homey-line-color, rgba(128, 128, 128, 0.14));
+      flex-shrink: 0;
+    }
+    .row.clickable { cursor: pointer; }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .row-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 12px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row-pct {
+      font-size: 11px;
+      color: var(--homey-text-color-light, #64748b);
+      flex-shrink: 0;
+    }
+    .row-watts {
+      font-size: 12px;
+      font-weight: 700;
+      min-width: 48px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .chev {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--homey-text-color-light, #64748b);
+      flex-shrink: 0;
+    }
+    .empty {
+      text-align: center;
+      color: var(--homey-text-color-light, #64748b);
+      font-size: 12px;
+      padding: 16px 8px;
+    }
+  </style>
+</head>
+<body class="homey-widget">
+  <div class="header">
+    <div id="breadcrumbs" class="breadcrumbs"></div>
+    <button id="refreshBtn" class="refresh-btn" type="button" aria-label="Refresh">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+        <polyline points="21 3 21 9 15 9" />
+      </svg>
+    </button>
+  </div>
+
+  <div class="donut-wrap">
+    <svg id="donutSvg" viewBox="0 0 160 160"></svg>
+    <div class="donut-center">
+      <div id="centerWatts" class="center-watts">—</div>
+      <div id="centerSub" class="center-sub">Home</div>
+    </div>
+  </div>
+
+  <div id="list" class="list"></div>
+
+  <script>
+    function onHomeyReady(Homey) {
+      const PALETTE = [
+        '#0ea5e9', '#6366f1', '#f59e0b', '#10b981', '#f43f5e',
+        '#8b5cf6', '#14b8a6', '#f97316', '#3b82f6', '#ec4899',
+      ];
+      const OTHER_COLOR = '#94a3b8';
+
+      const settings = Homey.getSettings() || {};
+      const hideZero = settings.hide_zero_watt !== false;
+      const showOther = settings.show_other !== false;
+      const refreshMs = Math.max(5, Number(settings.refresh_seconds) || 10) * 1000;
+
+      let snapshot = null;
+      let currentZoneId = null;
+
+      function formatWatts(w) {
+        const val = Number(w) || 0;
+        if (Math.abs(val) >= 100) return Math.round(val) + ' W';
+        return (Math.round(val * 10) / 10) + ' W';
+      }
+
+      function render() {
+        const listEl = document.getElementById('list');
+        const crumbsEl = document.getElementById('breadcrumbs');
+        const svg = document.getElementById('donutSvg');
+
+        if (!snapshot || !snapshot.zonesById) {
+          listEl.innerHTML = '<div class="empty">Loading...</div>';
+          return;
+        }
+
+        if (!currentZoneId || !snapshot.zonesById[currentZoneId]) {
+          currentZoneId = snapshot.rootZoneId;
+        }
+
+        const zone = snapshot.zonesById[currentZoneId];
+        const isRoot = zone.id === snapshot.rootZoneId;
+
+        // Header / back button
+        crumbsEl.innerHTML = '';
+        if (!isRoot && zone.parentId && snapshot.zonesById[zone.parentId]) {
+          const parentZone = snapshot.zonesById[zone.parentId];
+          const backBtn = document.createElement('button');
+          backBtn.type = 'button';
+          backBtn.className = 'back-btn';
+          backBtn.textContent = '← ' + parentZone.name;
+          backBtn.addEventListener('click', () => {
+            currentZoneId = parentZone.id;
+            render();
+          });
+          crumbsEl.appendChild(backBtn);
+        }
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'zone-title';
+        titleEl.textContent = zone.name;
+        crumbsEl.appendChild(titleEl);
+
+        // Build entries
+        const entries = [];
+        (zone.childZoneIds || []).forEach((cid) => {
+          const child = snapshot.zonesById[cid];
+          if (!child) return;
+          if (hideZero && child.totalWatts <= 0) return;
+          entries.push({
+            id: child.id,
+            name: child.name,
+            watts: child.totalWatts,
+            clickable: child.childZoneIds.length > 0 || child.directDevices.length > 0,
+          });
+        });
+
+        (zone.directDevices || []).forEach((dev) => {
+          if (hideZero && dev.watts <= 0) return;
+          entries.push({
+            id: dev.id,
+            name: dev.name,
+            watts: dev.watts,
+            clickable: false,
+          });
+        });
+
+        entries.sort((a, b) => (b.watts - a.watts) || a.name.localeCompare(b.name));
+
+        if (isRoot && showOther && snapshot.summary && snapshot.summary.otherWatts > 0) {
+          entries.push({
+            id: '__other__',
+            name: 'Other',
+            watts: snapshot.summary.otherWatts,
+            clickable: false,
+            color: OTHER_COLOR,
+          });
+        }
+
+        let cIdx = 0;
+        entries.forEach((e) => {
+          if (!e.color) {
+            e.color = PALETTE[cIdx % PALETTE.length];
+            cIdx += 1;
+          }
+        });
+
+        const totalWatts = isRoot && showOther && snapshot.summary
+          ? snapshot.summary.totalWatts
+          : zone.totalWatts;
+
+        // Render SVG donut
+        svg.innerHTML = '';
+        const ns = 'http://www.w3.org/2000/svg';
+        const r = 60;
+        const circ = 2 * Math.PI * r;
+
+        const track = document.createElementNS(ns, 'circle');
+        track.setAttribute('cx', '80');
+        track.setAttribute('cy', '80');
+        track.setAttribute('r', String(r));
+        track.setAttribute('fill', 'none');
+        track.setAttribute('stroke', 'rgba(128,128,128,0.16)');
+        track.setAttribute('stroke-width', '17');
+        svg.appendChild(track);
+
+        const posEntries = entries.filter((e) => e.watts > 0);
+        const sumWatts = posEntries.reduce((acc, e) => acc + e.watts, 0);
+
+        if (sumWatts > 0) {
+          let offset = 0;
+          posEntries.forEach((entry) => {
+            const frac = entry.watts / sumWatts;
+            const segLen = Math.max(2, frac * circ - (posEntries.length > 1 ? 2 : 0));
+
+            const arc = document.createElementNS(ns, 'circle');
+            arc.setAttribute('cx', '80');
+            arc.setAttribute('cy', '80');
+            arc.setAttribute('r', String(r));
+            arc.setAttribute('fill', 'none');
+            arc.setAttribute('stroke', entry.color);
+            arc.setAttribute('stroke-width', '17');
+            arc.setAttribute('stroke-dasharray', segLen + ' ' + circ);
+            arc.setAttribute('stroke-dashoffset', String(-offset));
+            arc.setAttribute('transform', 'rotate(-90 80 80)');
+            arc.setAttribute('class', 'slice' + (entry.clickable ? ' clickable' : ''));
+
+            if (entry.clickable) {
+              arc.addEventListener('click', () => {
+                currentZoneId = entry.id;
+                render();
+              });
+            }
+
+            svg.appendChild(arc);
+            offset += frac * circ;
+          });
+        }
+
+        document.getElementById('centerWatts').textContent = formatWatts(totalWatts);
+        document.getElementById('centerSub').textContent = zone.name;
+
+        // Render rows
+        listEl.innerHTML = '';
+        if (!entries.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'No active power usage';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        const denom = Math.max(totalWatts, sumWatts, 1);
+        entries.forEach((entry) => {
+          const pct = Math.min(100, Math.round((entry.watts / denom) * 100));
+          const row = document.createElement('div');
+          row.className = 'row' + (entry.clickable ? ' clickable' : '');
+
+          const dot = document.createElement('span');
+          dot.className = 'dot';
+          dot.style.background = entry.color;
+
+          const name = document.createElement('span');
+          name.className = 'row-name';
+          name.textContent = entry.name;
+
+          const pctEl = document.createElement('span');
+          pctEl.className = 'row-pct';
+          pctEl.textContent = pct + '%';
+
+          const wattsEl = document.createElement('span');
+          wattsEl.className = 'row-watts';
+          wattsEl.textContent = formatWatts(entry.watts);
+
+          row.appendChild(dot);
+          row.appendChild(name);
+          row.appendChild(pctEl);
+          row.appendChild(wattsEl);
+
+          if (entry.clickable) {
+            const chev = document.createElement('span');
+            chev.className = 'chev';
+            chev.textContent = '›';
+            row.appendChild(chev);
+
+            row.addEventListener('click', () => {
+              currentZoneId = entry.id;
+              render();
+            });
+          }
+
+          listEl.appendChild(row);
+        });
+      }
+
+      async function load() {
+        try {
+          snapshot = await Homey.api('GET', '/');
+          render();
+        } catch (err) {
+          document.getElementById('list').innerHTML = '<div class="empty">' + (err.message || String(err)) + '</div>';
+        }
+      }
+
+      document.getElementById('refreshBtn').addEventListener('click', load);
+
+      load();
+      setInterval(load, refreshMs);
+      Homey.ready();
+    }
+  </script>
+</body>
+</html>
