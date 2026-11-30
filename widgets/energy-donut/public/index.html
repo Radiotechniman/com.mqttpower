@@ -269,6 +269,7 @@
         let touchStartY = 0;
         let moved = false;
         let lastFiredAt = 0;
+        let lastTouchAt = 0;
 
         const fire = (ev) => {
           const now = Date.now();
@@ -278,6 +279,7 @@
         };
 
         el.addEventListener('touchstart', (ev) => {
+          lastTouchAt = Date.now();
           if (ev.touches && ev.touches.length === 1) {
             touchStartX = ev.touches[0].clientX;
             touchStartY = ev.touches[0].clientY;
@@ -296,6 +298,7 @@
         }, { passive: true });
 
         el.addEventListener('touchend', (ev) => {
+          lastTouchAt = Date.now();
           if (!moved) {
             if (ev.cancelable) ev.preventDefault();
             ev.stopPropagation();
@@ -305,6 +308,14 @@
 
         el.addEventListener('pointerup', (ev) => {
           if (ev.pointerType !== 'touch') {
+            ev.stopPropagation();
+            fire(ev);
+          }
+        });
+
+        // Fallback for ChromeOS Android (ARC++) where mouseup/click can be swallowed by React Native ScrollView
+        el.addEventListener('mousedown', (ev) => {
+          if (ev.button === 0 && (Date.now() - lastTouchAt > 600)) {
             ev.stopPropagation();
             fire(ev);
           }
