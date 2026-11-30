@@ -8,19 +8,19 @@
     html, body {
       margin: 0;
       padding: 0;
-      height: 380px;
-      overflow: hidden;
     }
     body.homey-widget {
       padding: 12px;
-      height: 380px;
-      display: flex;
-      flex-direction: column;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       color: var(--homey-text-color, #0f172a);
       background-color: var(--homey-background-color, #ffffff);
+      overflow: hidden;
       -webkit-user-select: none;
       user-select: none;
+    }
+    #widgetRoot {
+      display: flex;
+      flex-direction: column;
     }
     .header {
       display: flex;
@@ -129,14 +129,9 @@
       white-space: nowrap;
     }
     .list {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
       display: flex;
       flex-direction: column;
       gap: 6px;
-      padding-right: 2px;
     }
     .row {
       width: 100%;
@@ -204,25 +199,27 @@
   </style>
 </head>
 <body class="homey-widget">
-  <div class="header">
-    <div id="breadcrumbs" class="breadcrumbs"></div>
-    <button id="refreshBtn" class="refresh-btn" type="button" aria-label="Refresh">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-        <polyline points="21 3 21 9 15 9" />
-      </svg>
-    </button>
-  </div>
+  <div id="widgetRoot">
+    <div class="header">
+      <div id="breadcrumbs" class="breadcrumbs"></div>
+      <button id="refreshBtn" class="refresh-btn" type="button" aria-label="Refresh">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <polyline points="21 3 21 9 15 9" />
+        </svg>
+      </button>
+    </div>
 
-  <div class="donut-wrap">
-    <svg id="donutSvg" viewBox="0 0 160 160"></svg>
-    <button id="donutCenterBtn" type="button" class="donut-center">
-      <div id="centerWatts" class="center-watts">—</div>
-      <div id="centerSub" class="center-sub">Home</div>
-    </button>
-  </div>
+    <div class="donut-wrap">
+      <svg id="donutSvg" viewBox="0 0 160 160"></svg>
+      <button id="donutCenterBtn" type="button" class="donut-center">
+        <div id="centerWatts" class="center-watts">—</div>
+        <div id="centerSub" class="center-sub">Home</div>
+      </button>
+    </div>
 
-  <div id="list" class="list"></div>
+    <div id="list" class="list"></div>
+  </div>
 
   <script>
     function onHomeyReady(Homey) {
@@ -239,6 +236,22 @@
 
       let snapshot = null;
       let currentZoneId = null;
+      let readySent = false;
+
+      function syncHeight() {
+        requestAnimationFrame(() => {
+          const cs = window.getComputedStyle(document.body);
+          const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+          const rootEl = document.getElementById('widgetRoot');
+          const h = Math.max(220, Math.ceil(rootEl.getBoundingClientRect().height + pad + 4));
+          if (!readySent) {
+            readySent = true;
+            Homey.ready({ height: h });
+          } else if (typeof Homey.setHeight === 'function') {
+            Homey.setHeight(h);
+          }
+        });
+      }
 
       function haptic() {
         try {
@@ -284,6 +297,7 @@
 
         if (!snapshot || !snapshot.zonesById) {
           listEl.innerHTML = '<div class="empty">Loading...</div>';
+          syncHeight();
           return;
         }
 
@@ -440,6 +454,7 @@
           empty.className = 'empty';
           empty.textContent = 'No active power usage';
           listEl.appendChild(empty);
+          syncHeight();
           return;
         }
 
@@ -487,6 +502,8 @@
 
           listEl.appendChild(row);
         });
+
+        syncHeight();
       }
 
       async function load() {
@@ -495,6 +512,7 @@
           render();
         } catch (err) {
           document.getElementById('list').innerHTML = '<div class="empty">' + (err.message || String(err)) + '</div>';
+          syncHeight();
         }
       }
 
@@ -505,7 +523,6 @@
 
       load();
       setInterval(load, refreshMs);
-      Homey.ready({ height: 380 });
     }
   </script>
 </body>
