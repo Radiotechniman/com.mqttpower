@@ -1,6 +1,6 @@
 {
   "name": "com.mqttpower.rtm",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Homey SDK v3 app that converts Home Assistant energy and power sensors via MQTT into Homey Energy devices with parent/child deduction and Flow-driven dummy children.",
   "main": "app.js",

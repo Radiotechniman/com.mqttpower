@@ -6,5 +6,9 @@
   "1.1.0": {
     "en": "Added interactive Energy Overview (Zones) Dashboard Widget, built-in local LAN Web Energy Dashboard with Flow action/condition cards, per-device include/exclude controls for all Homey devices, responsive Settings UI with parent/child role icons, non-cumulative Homey Energy default (preventing P1 double-counting), and 2s MQTT burst-debounced parent recalculation.",
     "nl": "Interactieve Energie Overzicht (Zones) Dashboard Widget toegevoegd, ingebouwde lokale LAN Web Energy Dashboard-server met Flow-kaarten, in-/uitschakelen van alle Homey-apparaten, vernieuwde mobielvriendelijke instellingen met ouder/kind-iconen, standaard niet-cumulatieve Homey Energy-modus (voorkomt dubbeltelling bovenop P1-meter) en 2s MQTT batch-debounce voor ouder-herberekeningen."
+  },
+  "1.1.1": {
+    "en": "Major CPU usage optimization (cached HomeyAPI polling, visibility-aware web refresh, throttled realtime updates, skipped unchanged store writes), dynamic auto-height and touch/click drill-down improvements for the Energy Overview widget, rooms listed above devices, and support for Homey constant/estimated power devices.",
+    "nl": "Grote CPU-optimalisatie (gecachte HomeyAPI-calls, pauzeren bij inactief tabblad, gebundelde realtime updates en overslaan van ongewijzigde store-writes), automatische widgethoogte en verbeterde touch/klik-navigatie voor de Energie Overzicht widget, kamers altijd boven apparaten en ondersteuning voor Homey-apparaten met constant/geschat verbruik."
   }
 }
