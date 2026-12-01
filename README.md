@@ -1,5 +1,6 @@
 # MQTT Power & Energy for Homey (SDK v3)
 
+> **Developer:** [Radiotechniman](https://github.com/Radiotechniman)  
 > **GitHub repository:** https://github.com/Radiotechniman/com.mqttpower
 
 A **Homey SDK v3** app that automatically discovers energy (`kWh`) and power (`W`) sensors from **Home Assistant** over **MQTT** and turns them into **Homey Energy** devices — including **parent/child energy deduction** (ideal for smart power strips), **Flow-controllable Dummy Child devices**, and a ready-to-use **Home Assistant YAML script & automation**.
@@ -306,5 +307,6 @@ Test coverage includes:
 
 ## Source & Issues
 
+- Developer: [Radiotechniman](https://github.com/Radiotechniman)
 - Repository: https://github.com/Radiotechniman/com.mqttpower
 - Issues & feedback: https://github.com/Radiotechniman/com.mqttpower/issues

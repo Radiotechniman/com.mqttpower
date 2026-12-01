@@ -7,5 +7,6 @@ Features:
 - Flow-controllable Dummy Child devices (without an MQTT source) with Flow actions to set energy (kWh), add energy (kWh), and set power (W), immediately recalculating the linked parent device.
 - Interactive Energy Overview Dashboard Widget (live Watt donut chart with Home -> Floor -> Room -> Device drill-down across all Homey devices, with per-device include/exclude controls) plus a built-in lightweight LAN Web Energy Dashboard.
 
+Developer: Radiotechniman
 Setup & Home Assistant YAML:
 https://github.com/Radiotechniman/com.mqttpower

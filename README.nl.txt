@@ -7,5 +7,6 @@ Functies:
 - Via Flows aanstuurbare Dummy Kind-apparaten (zonder MQTT-bron) met Flow-acties om energie (kWh) in te stellen, energie (kWh) op te tellen en vermogen (W) in te stellen, waarbij het gekoppelde ouder-apparaat direct wordt herberekend.
 - Interactieve Energie Overzicht Widget (live Watt-taartdiagram met drill-down Thuis -> Verdieping -> Kamer -> Apparaten voor alle Homey-apparaten, met in-/uitschakelen per apparaat) én een lichte ingebouwde lokale Web Energy Dashboard-server.
 
+Ontwikkelaar: Radiotechniman
 Installatie & Home Assistant YAML:
 https://github.com/Radiotechniman/com.mqttpower
